@@ -7,11 +7,12 @@ version = mod_version
 base { archivesName = 'Server-Restart-Studio-1.21.1-neoforge' }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21); withSourcesJar() }
 repositories { mavenCentral(); maven { url = 'https://cursemaven.com'; content { includeGroup 'curse.maven' } } }
+def productionJarFile = tasks.named('jar', Jar).flatMap { it.archiveFile }
 
 sourceSets {
     smoke {
+        // Compile the harness against the production API, but execute the packaged JAR.
         compileClasspath += sourceSets.main.output
-        runtimeClasspath += sourceSets.main.output
     }
     bare { }
 }
@@ -33,18 +34,20 @@ neoForge {
             server()
             programArgument '--nogui'
             sourceSet = sourceSets.smoke
-            loadedMods = [mods.serverrestartstudio, mods.restartstudio_smoke]
+            loadedMods = [mods.restartstudio_smoke]
             gameDirectory = file('run-server')
             systemProperty 'restartstudio.smoke', 'true'
+            systemProperties.put('restartstudio.expectedJar', productionJarFile.map { it.asFile.absolutePath })
             systemProperty 'restartstudio.phase', providers.gradleProperty('smokePhase').getOrElse('initial')
             jvmArgument '-Xmx2G'
         }
         client {
             client()
             sourceSet = sourceSets.smoke
-            loadedMods = [mods.serverrestartstudio, mods.restartstudio_smoke]
+            loadedMods = [mods.restartstudio_smoke]
             gameDirectory = file('run-client')
             systemProperty 'restartstudio.smoke', 'true'
+            systemProperties.put('restartstudio.expectedJar', productionJarFile.map { it.asFile.absolutePath })
             systemProperty 'restartstudio.emoji', providers.gradleProperty('emoji').getOrElse('false')
             programArguments.addAll '--username', 'StudioOperator', '--width', '1280', '--height', '720'
             jvmArgument '-Xmx2G'
@@ -61,6 +64,9 @@ neoForge {
     }
 }
 dependencies {
+    // Task-backed files carry the jar task dependency. Do not put this on a global
+    // configuration: the isolated bare client must have no production companion.
+    smokeRuntimeOnly files(tasks.named('jar'))
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testImplementation 'com.google.code.gson:gson:2.10.1'

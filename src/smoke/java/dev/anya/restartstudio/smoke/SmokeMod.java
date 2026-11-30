@@ -37,6 +37,7 @@ public final class SmokeMod {
     private static long startNanos, restartCheckAt;
     private static String previewBefore;
     private static Path evidence;
+    private static Map<String, Object> loadedArtifact = Map.of("verified", false);
     private static final String PHASE = System.getProperty("restartstudio.phase", "initial");
 
     public SmokeMod() {
@@ -57,6 +58,9 @@ public final class SmokeMod {
                 initialized = true; startNanos = System.nanoTime();
                 evidence = Path.of("evidence"); Files.createDirectories(evidence);
                 require(server.isDedicatedServer(), "Actual dedicated server required");
+                loadedArtifact = PackagedJarCheck.verify();
+                require(Boolean.TRUE.equals(loadedArtifact.get("verified")), "Runtime loader selected the exact packaged production JAR");
+                RestartStudio.LOG.info("Hosted runtime verified production JAR {} SHA-256 {}", loadedArtifact.get("loadedPath"), loadedArtifact.get("sha256"));
                 var service = StudioService.get(server);
                 if (PHASE.equals("restart")) {
                     require(server.overworld().getBlockState(SENTINEL).is(Blocks.GOLD_BLOCK), "Saved sentinel block survived process restart");
@@ -177,7 +181,7 @@ public final class SmokeMod {
         if (evidence == null) return;
         Files.writeString(evidence.resolve("server-" + PHASE + ".json"), StudioNetwork.GSON.toJson(Map.of(
                 "status", status, "phase", PHASE, "scope", "Actual dedicated NeoForge 21.1.249 server on a disposable hosted runner",
-                "detail", detail, "checks", checks, "screenshots", List.of())));
+                "detail", detail, "checks", checks, "screenshots", List.of(), "loadedArtifact", loadedArtifact)));
     }
     private static void fail(MinecraftServer server, Throwable failure) {
         failed = true; inject = null; RestartStudio.LOG.error("Hosted verification failed", failure);

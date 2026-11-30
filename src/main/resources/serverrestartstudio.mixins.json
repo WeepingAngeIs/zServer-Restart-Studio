@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "dev.anya.restartstudio.client.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["FontAccess"],
+  "client": ["FontAccess", "StudioChatWrappingMixin"],
   "injectors": { "defaultRequire": 1 }
 }

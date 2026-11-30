@@ -348,6 +348,10 @@ public final class StudioScreen extends Screen {
         graphics.fill(0, height - 59, width, height, 0xFF1B2236);
         graphics.drawString(font, "Server Restart Studio" + (dirty ? " · draft" : ""), 9, 8, ACCENT, false);
         String status = snapshot.status() == null ? "" : snapshot.status();
+        if (status.equals("Active. The host must be configured separately if it should relaunch after a stop."))
+            status = "Active: stop only. Host controls relaunch.";
+        else if (status.equals("Inactive. Review schedules and time zone before enabling."))
+            status = "Inactive. Review settings before enabling.";
         graphics.drawString(font, font.plainSubstrByWidth(status, width - 18), 9, 23, MUTED, false);
         for (Label label : labels) graphics.drawString(font, font.plainSubstrByWidth(label.text(), width - label.x() - 8), label.x(), label.y(), label.color(), false);
         List<net.minecraft.util.FormattedCharSequence> lines = font.split(Component.literal(feedback == null ? "" : feedback), width - 18);

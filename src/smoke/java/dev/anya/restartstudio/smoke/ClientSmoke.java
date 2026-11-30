@@ -13,9 +13,12 @@ import dev.anya.restartstudio.net.StudioNetwork;
 import dev.anya.restartstudio.net.StudioSnapshot;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.GuiMessage;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
@@ -23,6 +26,10 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.client.tutorial.TutorialSteps;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.util.FormattedCharSequence;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -40,6 +47,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -82,11 +90,24 @@ public final class ClientSmoke {
     private static StudioScreen editor;
     private static StudioScreen staleEditor;
     private static long competingRevision;
+    private static StudioNetwork.AnnouncementPayload previewPayload;
+    private static StudioNetwork.AnnouncementPayload announcementPayload;
+    private static List<String> liveChatBeforePreview;
+    private static String firstFireMask;
+    private static String secondFireMask;
+    private static long captureStarted;
 
     private ClientSmoke() { }
     private static Minecraft mc() { return Minecraft.getInstance(); }
     private static Path output() { return mc().gameDirectory.toPath().resolve("evidence"); }
     private static boolean settled(int age) { return ticks >= age && captureName == null; }
+
+    @SubscribeEvent public static void beforeFrame(RenderFrameEvent.Pre event) {
+        if (!Boolean.getBoolean("restartstudio.smoke") || !initialized || finished) return;
+        // The disposable offline profile has no signed account. Hide only this
+        // vanilla first-join notice; resource, save and all product errors remain.
+        SystemToast.forceHide(mc().getToasts(), SystemToast.SystemToastId.UNSECURE_SERVER_WARNING);
+    }
 
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
         if (!Boolean.getBoolean("restartstudio.smoke") || finished || inTick) return;
@@ -123,12 +144,22 @@ public final class ClientSmoke {
             try {
                 String name = captureName;
                 String scope = captureScope;
-                captureName = null;
                 Files.createDirectories(output());
                 Path image = output().resolve(name);
+                FirePixels fire = null;
                 try (NativeImage pixels = Screenshot.takeScreenshot(mc().getMainRenderTarget())) {
+                    if (emoji && (name.startsWith("06-") || name.startsWith("07-"))) {
+                        fire = firePixels(pixels);
+                        require(fire.count() >= 20, "Original fire pixels were not visible in the actual preview framebuffer");
+                        if (name.startsWith("07-") && fire.hash().equals(firstFireMask)) {
+                            require(System.nanoTime() - captureStarted < 10_000_000_000L,
+                                    "The actual visible emoji pixels did not advance to a different frame");
+                            return; // keep the original framebuffer; wait for a genuinely different drawn sprite
+                        }
+                    }
                     pixels.writeToFile(image);
                 }
+                captureName = null;
                 Map<String, Object> record = new LinkedHashMap<>();
                 record.put("file", name);
                 record.put("scope", scope);
@@ -141,6 +172,12 @@ public final class ClientSmoke {
                 record.put("logicalHeight", mc().getWindow().getGuiScaledHeight());
                 record.put("guiScale", mc().getWindow().getGuiScale());
                 record.put("sha256", HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(image))));
+                if (fire != null) {
+                    record.put("emojiPixelMaskSha256", fire.hash());
+                    record.put("emojiPixelCount", fire.count());
+                    record.put("emojiPixelRegion", List.of(fire.x(), fire.y(), fire.width(), fire.height()));
+                    if (name.startsWith("06-")) firstFireMask = fire.hash(); else secondFireMask = fire.hash();
+                }
                 SCREENSHOTS.add(record);
                 write("RUNNING", null);
             } catch (Throwable failure) { fail(failure); }
@@ -155,10 +192,13 @@ public final class ClientSmoke {
 
     private static void initialize() {
         emoji = Boolean.getBoolean("restartstudio.emoji");
+        REPORT.put("loadedArtifact", PackagedJarCheck.verify());
         REPORT.put("scenario", emoji ? "emojiful-5.2.4" : "without-emojiful");
         REPORT.put("execution", "Real Minecraft 1.21.1 / NeoForge 21.1.249 client joined to a disposable dedicated server on a standard GitHub-hosted runner, Xvfb/Mesa");
         REPORT.put("captureMethod", "Screenshot.takeScreenshot of the unmodified Minecraft main framebuffer after actual rendered frames; no HTML, mockup, generated screenshot or compositing");
         REPORT.put("testData", "Original disposable Studio schedules and original srs_test_fire GIF fixture. This is not Anya's live Unyielding world or custom emoji pack.");
+        REPORT.put("fixtureUiSetup", "Movement tutorial disabled and joinedFirstServer enabled in the disposable profile; only vanilla UNSECURE_SERVER_WARNING toast is hidden for this offline test. Product messages and resource/save error toasts remain.");
+        REPORT.put("emojifulCompatibility", "Studio-owned chat lines retain vanilla wrapping and Emojiful rendering; monotonic UTF-16 sink offsets prevent Emojiful5.2.4 from replacing the first letter of each styled span.");
         REPORT.put("limitations", List.of("Full Unyielding modpack and current custom unyield-emoji assets are not installed in this test.",
                 "No PufferPanel/host restart supervision is exercised.", "Screenshots prove the named tested client layout; they do not claim every third-party font or emoji bridge works."));
         REPORT.put("screenshots", SCREENSHOTS);
@@ -171,11 +211,14 @@ public final class ClientSmoke {
             StudioNetwork.clientSnapshot = value -> { last = value; snapshots++; oldSnapshot.accept(value); };
             var oldAnnouncement = StudioNetwork.clientAnnouncement;
             StudioNetwork.clientAnnouncement = value -> {
-                if (value.preview()) previews++; else announcements++;
+                if (value.preview()) { previews++; previewPayload = value; }
+                else { announcements++; announcementPayload = value; }
                 oldAnnouncement.accept(value);
             };
             mc().options.guiScale().set(2);
             mc().options.narrator().set(net.minecraft.client.NarratorStatus.OFF);
+            mc().options.joinedFirstServer = true;
+            mc().getTutorial().setStep(TutorialSteps.NONE);
             mc().resizeDisplay();
             ConnectScreen.startConnecting(new TitleScreen(), mc(), ServerAddress.parseString("127.0.0.1:25565"),
                     new ServerData("Disposable hosted Studio verification", "127.0.0.1:25565", ServerData.Type.OTHER), false, null);
@@ -193,7 +236,7 @@ public final class ClientSmoke {
         add("open schedule editor", () -> settled(5), () -> click("Add schedule"));
         add("edit native schedule controls", () -> mc().screen instanceof ScheduleEditScreen && settled(5), () -> {
             setField("Schedule name", "Morning maintenance");
-            setField("Local time (24-hour HH:mm)", "09:00");
+            setField("Local time (24-hour HH:mm)", "09:15");
             bounds();
             capture("02-schedule-editor.png", "Native schedule form with actual editable fields; local draft is not approved yet");
         });
@@ -205,7 +248,9 @@ public final class ClientSmoke {
         });
         add("verify approved native save", () -> snapshots > beforeSnapshots && last.config() != null && !last.error() && settled(6), () -> {
             require(last.config().schedules.size() == 1 && !last.config().enabled, "UI save changed scheduler activation unexpectedly");
-            check("native-schedule-edit-save", "Mouse actions opened the form, edited fields, kept a local draft and saved through normal server validation");
+            require(last.config().schedules.getFirst().name.equals("Morning maintenance")
+                    && last.config().schedules.getFirst().time.equals("09:15"), "Native edited field values were not persisted");
+            check("native-schedule-edit-save", "Scripted mouse clicks opened the form and saved; native EditBox controls received changed name/time values which persisted through normal server validation");
             StudioConfig config = last.config().copy();
             config.enabled = true;
             config.zoneId = "UTC";
@@ -275,14 +320,20 @@ public final class ClientSmoke {
         add("message controls", () -> settled(5), () -> ((StudioScreen)mc().screen).selectTab(StudioScreen.Tab.MESSAGES));
         add("message screenshot", () -> settled(5), () -> { bounds(); capture("05-message-editor.png", "Quiet styled message and plain-text fallback controls; original test fire alias"); });
         add("mark preview isolation", () -> settled(5), () -> command("srssmoke markpreview"));
-        add("request private preview via widget", () -> settled(12), () -> { beforeSnapshots = snapshots; click("Preview"); });
+        add("request private preview via widget", () -> settled(12), () -> {
+            beforeSnapshots = snapshots;
+            liveChatBeforePreview = liveChat();
+            click("Preview");
+        });
         add("verify preview renderer", () -> mc().screen instanceof PrivatePreviewScreen && settled(15)
                 && (!emoji || ((PrivatePreviewScreen)mc().screen).explanation().equals("Installed Emojiful chat renderer")), () -> {
             PrivatePreviewScreen screen = (PrivatePreviewScreen)mc().screen;
             if (!emoji) require(screen.explanation().startsWith("Plain text"), "Missing integration did not choose fallback");
             require(previews == 1 && announcements == 0, "Preview was mixed with broadcast announcements");
             require(last.config().revision == approved.revision, "Preview changed observed settings revision");
-            check("private-preview", "Normal server preview request opened a separate native ChatComponent; no live chat insertion, broadcast announcement or new settings revision");
+            require(liveChatBeforePreview.equals(liveChat()), "Private preview changed the actual live chat history");
+            if (emoji) assertRenderedText(previewChat(screen), previewPayload.text(), "private-preview");
+            check("private-preview", "Normal server request opened a separate native ChatComponent; actual live allMessages history stayed byte-for-byte equal as text, with no broadcast payload or settings revision change");
             check("emoji-selection", screen.explanation());
             capture("06-private-preview-frame-a.png", emoji ? "Private preview rendered by actual Emojiful 5.2.4 with original test-only animated fire" : "Private preview plain-text fallback with Emojiful absent");
         });
@@ -290,12 +341,22 @@ public final class ClientSmoke {
         add("return from isolated preview", () -> settled(12), () -> {
             if (emoji) require(ANIMATION_FRAMES.size() > 1, "Emojiful did not advance between actual animation frame resources");
             if (emoji) check("animated-frame-resources", "Actual Emojiful binding selected " + ANIMATION_FRAMES.size() + " distinct loaded frames");
+            if (emoji) {
+                require(firstFireMask != null && secondFireMask != null && !firstFireMask.equals(secondFireMask), "Preview captures did not contain different actual fire pixels");
+                check("animated-visible-pixels", "Two original full-frame PNGs contain different original-fixture fire pixel masks in the recorded chat region; no image composition or frame replacement");
+            }
+            require(liveChatBeforePreview.equals(liveChat()), "Live chat history changed during private animation preview");
             mc().screen.onClose();
             command("srssmoke assertpreview");
         });
         add("announce through production distribution", () -> settled(12), () -> command("srssmoke announce"));
         add("capture real server announcement", () -> announcements >= 1 && settled(10), () -> mc().setScreen(new ChatScreen("")));
-        add("capture announced chat", () -> settled(10), () -> capture("08-server-announcement.png", "Real server-broadcast test announcement in the normal in-game chat; no world particles or title overlay"));
+        add("capture announced chat", () -> settled(10), () -> {
+            if (emoji) assertRenderedText(mc().gui.getChat(), announcementPayload.text(), "server-announcement");
+            capture("08-server-announcement.png", emoji
+                    ? "Real server-broadcast test announcement in the normal in-game chat; complete styled text and one original test fire"
+                    : "Real server-broadcast test announcement in the normal in-game chat; readable plain-text fallback with Emojiful absent");
+        });
         add("reopen approved view", () -> settled(5), () -> { beforeSnapshots = snapshots; request("open", "", "", 0, approved.revision); });
         add("prepare deferral", () -> snapshots > beforeSnapshots && last.config() != null && settled(8), () -> {
             require(!last.occurrences().isEmpty(), "No occurrence available for deferral test");
@@ -335,7 +396,10 @@ public final class ClientSmoke {
             check("narrow-layout", "All visible native controls fit the 320×240 logical screen");
         });
         add("narrow paging", () -> settled(6), () -> {
-            mc().screen.keyPressed(GLFW.GLFW_KEY_PAGE_DOWN, 0, 0);
+            int beforePage = ((StudioScreen)mc().screen).currentPage();
+            require(mc().screen.keyPressed(GLFW.GLFW_KEY_PAGE_DOWN, 0, 0)
+                    && ((StudioScreen)mc().screen).currentPage() == beforePage + 1,
+                    "Page Down did not reach the next message fields");
             bounds();
         });
         add("narrow later fields", () -> settled(6), () -> capture("11-narrow-paged-message-fields.png", "Later fields reached by Page Down in the actual narrow Studio"));
@@ -415,6 +479,94 @@ public final class ClientSmoke {
         captureName = name;
         captureScope = scope;
         captureAfter = frames + 3;
+        captureStarted = System.nanoTime();
+    }
+
+    /** Reads the actual live history, not the separate preview renderer or packet counter. */
+    @SuppressWarnings("unchecked") private static List<String> liveChat() {
+        try {
+            var field = ChatComponent.class.getDeclaredField("allMessages");
+            field.setAccessible(true);
+            return ((List<GuiMessage>)field.get(mc().gui.getChat())).stream().map(message -> message.content().getString()).toList();
+        } catch (ReflectiveOperationException failure) { throw new IllegalStateException("Could not inspect actual chat history", failure); }
+    }
+
+    private static ChatComponent previewChat(PrivatePreviewScreen screen) {
+        try {
+            var field = PrivatePreviewScreen.class.getDeclaredField("chat");
+            field.setAccessible(true);
+            return (ChatComponent)field.get(screen);
+        } catch (ReflectiveOperationException failure) { throw new IllegalStateException("Could not inspect private chat renderer", failure); }
+    }
+
+    @SuppressWarnings("unchecked") private static void assertRenderedText(ChatComponent chat, String original, String scope) {
+        try {
+            var field = ChatComponent.class.getDeclaredField("trimmedMessages");
+            field.setAccessible(true);
+            List<GuiMessage.Line> stored = (List<GuiMessage.Line>)field.get(chat);
+            require(!stored.isEmpty(), "No actual stored chat lines for " + scope);
+            int addedAt = stored.getFirst().addedTime();
+            List<GuiMessage.Line> lines = new ArrayList<>();
+            for (GuiMessage.Line line : stored) {
+                if (line.addedTime() != addedAt) break;
+                lines.add(line);
+            }
+            Collections.reverse(lines);
+            Class<?> helper = Class.forName("com.hrznstudio.emojiful.render.EmojiFontHelper");
+            var parse = helper.getMethod("parseSequence", FormattedCharSequence.class);
+            var wrapped = helper.getMethod("isWrappedEmoji", int.class, Style.class);
+            StringBuilder visible = new StringBuilder();
+            int[] emojiCount = { 0 };
+            for (GuiMessage.Line line : lines) {
+                int[] offset = { 0 };
+                line.content().accept((position, style, codePoint) -> {
+                    require(position == offset[0], "Stored styled-line offset reset before " + new String(Character.toChars(codePoint)));
+                    offset[0] += Character.charCount(codePoint);
+                    return true;
+                });
+                Object parsed = parse.invoke(null, line.content());
+                FormattedCharSequence sequence = (FormattedCharSequence)parsed.getClass().getMethod("sequence").invoke(parsed);
+                Map<Integer, ?> emojis = (Map<Integer, ?>)parsed.getClass().getMethod("emojis").invoke(parsed);
+                sequence.accept((position, style, codePoint) -> {
+                    try {
+                        boolean isEmoji = emojis.containsKey(position) || Boolean.TRUE.equals(wrapped.invoke(null, codePoint, style));
+                        if (isEmoji) {
+                            require(codePoint == 0x2603, "Emojiful would replace a literal letter with an emoji in " + scope);
+                            emojiCount[0]++;
+                        }
+                        visible.appendCodePoint(codePoint);
+                        return true;
+                    } catch (ReflectiveOperationException failure) { throw new IllegalStateException(failure); }
+                });
+            }
+            String expected = dev.anya.restartstudio.text.MessageStyler.render(original).getString().replace(":srs_test_fire:", "\u2603");
+            require(emojiCount[0] == 1, "Expected one rendered emoji, found " + emojiCount[0] + " in " + scope);
+            require(visible.toString().replaceAll("\\s+", "").equals(expected.replaceAll("\\s+", "")),
+                    "Styled literal text changed after actual chat wrapping: " + visible);
+            check(scope + "-styled-text", "Actual stored chat lines and installed Emojiful parse result retain every literal character, with one emoji and monotonic UTF-16 offsets");
+        } catch (ReflectiveOperationException failure) { throw new IllegalStateException("Could not inspect actual styled chat output", failure); }
+    }
+
+    private record FirePixels(String hash, int count, int x, int y, int width, int height) { }
+
+    /** Analyze only the original fixture palette in the first chat glyph's region. No image is altered. */
+    private static FirePixels firePixels(NativeImage image) throws Exception {
+        double scale = mc().getWindow().getGuiScale();
+        int x0 = 0, x1 = Math.min(image.getWidth(), (int)Math.ceil(20 * scale));
+        int y0 = Math.max(0, image.getHeight() - (int)Math.ceil(80 * scale));
+        int y1 = Math.min(image.getHeight(), image.getHeight() - (int)Math.ceil(34 * scale));
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        int count = 0;
+        for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) {
+            int color = image.getPixelRGBA(x, y);
+            int r = color & 255, g = color >>> 8 & 255, b = color >>> 16 & 255;
+            int code = r >= 240 && g >= 185 && g <= 215 && b >= 75 && b <= 100 ? 1
+                    : r >= 225 && r <= 250 && g >= 110 && g <= 135 && b >= 25 && b <= 50 ? 2
+                    : r >= 175 && r <= 205 && g >= 40 && g <= 70 && b >= 15 && b <= 45 ? 3 : 0;
+            digest.update((byte)code);
+            if (code != 0) count++;
+        }
+        return new FirePixels(HexFormat.of().formatHex(digest.digest()), count, x0, y0, x1 - x0, y1 - y0);
     }
     private static void sampleAnimation() {
         try {

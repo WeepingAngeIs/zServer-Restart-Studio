@@ -44,7 +44,7 @@ public final class PrivatePreviewScreen extends Screen {
         String newResolved = rendered.component().getString() + rendered.fallback();
         if (!newResolved.equals(resolved)) {
             chat.clearMessages(false);
-            chat.addMessage(rendered.component());
+            chat.addMessage(StudioChatSequences.own(rendered.component()));
             resolved = newResolved;
         }
     }

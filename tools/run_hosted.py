@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run only disposable hosted game processes; never targets an installed instance."""
 import json
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -12,10 +13,14 @@ ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / 'build' / 'evidence'
 
 
-def require_report(path):
+def require_report(path, expected_jar_sha256=None):
     value = json.loads(path.read_text())
     if value.get('status') != 'PASS':
         raise RuntimeError(f'{path}: {value}')
+    if expected_jar_sha256 is not None:
+        loaded = value.get('loadedArtifact', {})
+        if loaded.get('verified') is not True or loaded.get('sha256') != expected_jar_sha256:
+            raise RuntimeError(f'{path}: runtime did not prove it loaded the exact deliverable JAR')
     return value
 
 
@@ -31,6 +36,10 @@ def clean_fixture():
 def run():
     if os.environ.get('GITHUB_ACTIONS') != 'true':
         raise SystemExit('Hosted-only verification: do not run locally.')
+    production_jars = [path for path in (ROOT / 'build/libs').glob('*.jar') if not path.name.endswith('-sources.jar')]
+    if len(production_jars) != 1:
+        raise RuntimeError('Expected exactly one packaged production JAR before game verification')
+    expected_jar_sha256 = hashlib.sha256(production_jars[0].read_bytes()).hexdigest()
     EVIDENCE.mkdir(parents=True, exist_ok=True)
     for scenario in ('without-emojiful', 'emojiful-5.2.4', 'no-client-companion'):
         clean_fixture()
@@ -62,18 +71,18 @@ def run():
                                             stdout=client_log, stderr=subprocess.STDOUT, timeout=540)
                 if result.returncode:
                     raise RuntimeError(f'Client process failed: {scenario}, exit {result.returncode}')
-                require_report(ROOT / 'run-client/evidence/result.json')
+                require_report(ROOT / 'run-client/evidence/result.json', None if scenario == 'no-client-companion' else expected_jar_sha256)
                 code = server.wait(timeout=90)
                 if code:
                     raise RuntimeError(f'Dedicated server process failed: {scenario}, exit {code}')
-                require_report(ROOT / 'run-server/evidence/server-initial.json')
+                require_report(ROOT / 'run-server/evidence/server-initial.json', expected_jar_sha256)
             subprocess.run([sys.executable, 'tools/prepare_smoke.py', mode, '--phase', 'restart'], cwd=ROOT, check=True)
             with (target / 'server-restart.log').open('w') as restart_log:
                 result = subprocess.run(['gradle', '--no-daemon', 'runServer', f'-Pemoji={str(emoji).lower()}', '-PsmokePhase=restart'],
                                         cwd=ROOT, stdout=restart_log, stderr=subprocess.STDOUT, timeout=180)
             if result.returncode:
                 raise RuntimeError(f'Restarted server process failed: {scenario}, exit {result.returncode}')
-            require_report(ROOT / 'run-server/evidence/server-restart.json')
+            require_report(ROOT / 'run-server/evidence/server-restart.json', expected_jar_sha256)
         finally:
             for path, dest in ((ROOT / 'run-server/evidence', target / 'server'),
                                (ROOT / 'run-client/evidence', target / 'client'),

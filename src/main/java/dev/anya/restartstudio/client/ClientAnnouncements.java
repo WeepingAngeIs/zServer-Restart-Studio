@@ -25,10 +25,10 @@ public final class ClientAnnouncements {
             return;
         }
         Rendered rendered = render(payload.text(), payload.fallback());
-        minecraft.gui.getChat().addMessage(rendered.component());
+        minecraft.gui.getChat().addMessage(StudioChatSequences.own(rendered.component()));
     }
 
     public static void add(ChatComponent chat, String text, String fallback) {
-        chat.addMessage(render(text, fallback).component());
+        chat.addMessage(StudioChatSequences.own(render(text, fallback).component()));
     }
 }
