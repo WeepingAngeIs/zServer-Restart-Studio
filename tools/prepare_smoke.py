@@ -153,6 +153,8 @@ motd=Disposable Server Restart Studio verification
 """
 
 CLIENT_OPTIONS = """version:3955
+onboardAccessibility:false
+skipMultiplayerWarning:true
 guiScale:3
 renderDistance:2
 simulationDistance:2

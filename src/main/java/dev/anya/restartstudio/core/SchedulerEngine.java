@@ -288,12 +288,11 @@ public final class SchedulerEngine {
         Map<String, ScheduleSpec> specs = value.config.schedules.stream().collect(java.util.stream.Collectors.toMap(schedule -> schedule.id, schedule -> schedule));
         for (PersistentState.Pending pending : new ArrayList<>(value.pending)) {
             ScheduleSpec spec = specs.get(pending.scheduleId);
-            if (!value.config.enabled) {
-                // Deactivation pauses future work; it is deliberately different from Cancel.
-                value.pending.remove(pending);
-            } else if (spec == null || !spec.enabled || !scheduleKey(spec, value.config.zoneId).equals(pending.scheduleKey)) {
+            if (spec == null || !spec.enabled || !scheduleKey(spec, value.config.zoneId).equals(pending.scheduleKey)) {
                 consume(value, pending, editedStatus, now);
             } else {
+                // Global deactivation suppresses effects without erasing this occurrence's
+                // approved deferral or warning ledger. Re-enabling must not move it earlier.
                 pending.scheduleName = spec.name;
                 pending.reason = spec.reason;
                 pending.warnedSeconds.retainAll(value.config.warningSeconds);

@@ -21,6 +21,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
+          cache-read-only: false
       - name: Compile, package, and deterministic scheduler tests
         run: gradle --no-daemon build smokeClasses bareClasses
       - name: Disposable graphical runtime

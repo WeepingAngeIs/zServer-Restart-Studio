@@ -178,6 +178,78 @@ class SchedulerEngineTest {
     }
 
     @Test
+    void disablingReloadingAndReenablingPreservesDeferredDeadlineAndWarnings() throws Exception {
+        Fixture fixture = new Fixture("2026-11-30T08:50:00Z");
+        fixture.enable(daily("morning", "09:00"));
+        fixture.engine.tick();
+        assertEquals(1, fixture.sink.warnings.size());
+        String id = fixture.engine.status().occurrences().getFirst().occurrenceId();
+        fixture.engine.defer(id, 30);
+        var approvedOccurrence = fixture.engine.status().occurrences().getFirst();
+        assertEquals(Instant.parse("2026-11-30T09:30:00Z"), approvedOccurrence.due());
+        assertEquals(List.of(600), approvedOccurrence.warnedSeconds());
+
+        fixture.moveTo("2026-11-30T08:51:00Z");
+        StudioConfig disabled = fixture.engine.config();
+        disabled.enabled = false;
+        fixture.engine.update(disabled, disabled.revision);
+        fixture.engine.tick();
+        fixture.engine.reload();
+        assertFalse(fixture.engine.config().enabled);
+        assertEquals(approvedOccurrence, fixture.engine.status().occurrences().getFirst());
+        assertEquals(1, fixture.sink.warnings.size(), "Inactive scheduler must not emit messages");
+
+        fixture.moveTo("2026-11-30T08:52:00Z");
+        StudioConfig enabled = fixture.engine.config();
+        enabled.enabled = true;
+        fixture.engine.update(enabled, enabled.revision);
+        assertEquals(approvedOccurrence, fixture.engine.status().occurrences().getFirst());
+        fixture.moveTo("2026-11-30T09:00:00Z");
+        fixture.engine.tick();
+        assertTrue(fixture.sink.stops.isEmpty(), "Global activation must not restore the earlier original deadline");
+        fixture.moveTo("2026-11-30T09:20:00Z");
+        fixture.engine.tick();
+        assertEquals(1, fixture.sink.warnings.size(), "The previously delivered ten-minute warning must not replay");
+        fixture.moveTo("2026-11-30T09:29:50Z");
+        fixture.engine.tick();
+        fixture.moveTo("2026-11-30T09:30:00Z");
+        fixture.engine.tick();
+        assertEquals(1, fixture.sink.stops.size());
+        assertEquals(approvedOccurrence.due(), fixture.sink.stops.getFirst().due());
+    }
+
+    @Test
+    void expiryWhileGloballyInactiveIsConsumedOnReloadOrReenableAndNeverReplayed() throws Exception {
+        for (boolean reloadWhileInactive : List.of(false, true)) {
+            Fixture fixture = new Fixture("2026-11-30T08:50:00Z");
+            fixture.enable(once("maintenance", "2026-11-30", "09:00"));
+            fixture.engine.defer(fixture.engine.status().occurrences().getFirst().occurrenceId(), 30);
+            StudioConfig disabled = fixture.engine.config();
+            disabled.enabled = false;
+            fixture.engine.update(disabled, disabled.revision);
+
+            fixture.moveTo("2026-11-30T09:31:00Z");
+            fixture.engine.tick();
+            assertTrue(fixture.sink.stops.isEmpty());
+            assertTrue(fixture.sink.warnings.isEmpty());
+            if (reloadWhileInactive) fixture.engine.reload();
+            StudioConfig enabled = fixture.engine.config();
+            enabled.enabled = true;
+            fixture.engine.update(enabled, enabled.revision);
+            fixture.engine.tick();
+            assertTrue(fixture.engine.status().occurrences().isEmpty());
+            assertEquals(1, fixture.store.disk.consumedThrough.size());
+            assertEquals(reloadWhileInactive ? "MISSED_OFFLINE" : "MISSED_DURING_EDIT", fixture.store.disk.history.getFirst().status);
+
+            fixture.moveTo("2026-11-30T09:20:00Z");
+            fixture.restart();
+            fixture.engine.tick();
+            assertTrue(fixture.engine.status().occurrences().isEmpty());
+            assertTrue(fixture.sink.stops.isEmpty(), "Expired inactive work must not revive after a clock rollback");
+        }
+    }
+
+    @Test
     void cancellationSkipsOnlyThisDateAndSurvivesReloadAndRollback() throws Exception {
         Fixture fixture = new Fixture("2026-11-30T08:00:00Z");
         fixture.enable(daily("morning", "09:00"));
