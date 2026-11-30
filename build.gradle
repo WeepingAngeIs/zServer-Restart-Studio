@@ -1,0 +1,90 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+group = 'dev.anya.restartstudio'
+version = mod_version
+base { archivesName = 'Server-Restart-Studio-1.21.1-neoforge' }
+java { toolchain.languageVersion = JavaLanguageVersion.of(21); withSourcesJar() }
+repositories { mavenCentral(); maven { url = 'https://cursemaven.com'; content { includeGroup 'curse.maven' } } }
+
+sourceSets {
+    smoke {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+    bare { }
+}
+configurations {
+    smokeImplementation.extendsFrom implementation
+    smokeRuntimeOnly.extendsFrom runtimeOnly
+}
+neoForge {
+    version = '21.1.249'
+    addModdingDependenciesTo(sourceSets.smoke)
+    addModdingDependenciesTo(sourceSets.bare)
+    mods {
+        serverrestartstudio { sourceSet sourceSets.main }
+        restartstudio_smoke { sourceSet sourceSets.smoke }
+        restartstudio_bare { sourceSet sourceSets.bare }
+    }
+    runs {
+        server {
+            server()
+            programArgument '--nogui'
+            sourceSet = sourceSets.smoke
+            loadedMods = [mods.serverrestartstudio, mods.restartstudio_smoke]
+            gameDirectory = file('run-server')
+            systemProperty 'restartstudio.smoke', 'true'
+            systemProperty 'restartstudio.phase', providers.gradleProperty('smokePhase').getOrElse('initial')
+            jvmArgument '-Xmx2G'
+        }
+        client {
+            client()
+            sourceSet = sourceSets.smoke
+            loadedMods = [mods.serverrestartstudio, mods.restartstudio_smoke]
+            gameDirectory = file('run-client')
+            systemProperty 'restartstudio.smoke', 'true'
+            systemProperty 'restartstudio.emoji', providers.gradleProperty('emoji').getOrElse('false')
+            programArguments.addAll '--username', 'StudioOperator', '--width', '1280', '--height', '720'
+            jvmArgument '-Xmx2G'
+        }
+        bareClient {
+            client()
+            sourceSet = sourceSets.bare
+            loadedMods = [mods.restartstudio_bare]
+            gameDirectory = file('run-client')
+            systemProperty 'restartstudio.smoke', 'true'
+            programArguments.addAll '--username', 'StudioOperator', '--width', '1280', '--height', '720'
+            jvmArgument '-Xmx2G'
+        }
+    }
+}
+dependencies {
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    if (providers.gradleProperty('emoji').getOrElse('false').toBoolean()) {
+        smokeRuntimeOnly 'curse.maven:emojiful-284324:8411168'
+    }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 21 }
+tasks.withType(AbstractArchiveTask).configureEach { preserveFileTimestamps = false; reproducibleFileOrder = true }
+test { useJUnitPlatform(); testLogging { events 'passed', 'failed', 'skipped' } }
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/neoforge.mods.toml') { expand version: project.version }
+}
+jar { from('LICENSE') }
+tasks.register('apiSignatures') {
+    doLast {
+        def javap = javaToolchains.launcherFor(java.toolchain).get().metadata.installationPath.file('bin/javap').asFile.absolutePath
+        ['net.minecraft.server.MinecraftServer','net.minecraft.server.level.ServerLevel',
+         'net.minecraft.client.gui.components.ChatComponent','net.minecraft.client.gui.screens.ConnectScreen',
+         'net.minecraft.client.multiplayer.ServerData','net.minecraft.client.gui.screens.Screen',
+         'net.minecraft.client.gui.components.Button','net.minecraft.client.Minecraft'].each { n ->
+            exec { commandLine javap, '-p', '-classpath', sourceSets.main.compileClasspath.asPath, n }
+        }
+    }
+}

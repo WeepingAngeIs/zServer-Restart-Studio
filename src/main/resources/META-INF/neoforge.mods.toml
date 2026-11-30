@@ -1,0 +1,27 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mixins]]
+config="serverrestartstudio.mixins.json"
+
+[[mods]]
+modId="serverrestartstudio"
+version="${version}"
+displayName="Server Restart Studio"
+authors="anya6666"
+description='''Operator-only schedules, private previews, and quiet chat announcements. Stops cleanly; your host controls any relaunch.'''
+
+[[dependencies.serverrestartstudio]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.249,21.2)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.serverrestartstudio]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"

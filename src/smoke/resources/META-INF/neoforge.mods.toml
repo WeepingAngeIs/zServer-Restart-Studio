@@ -1,0 +1,13 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+[[mods]]
+modId="restartstudio_smoke"
+version="1.0.0"
+displayName="Restart Studio disposable hosted tests"
+[[dependencies.restartstudio_smoke]]
+modId="serverrestartstudio"
+type="required"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
