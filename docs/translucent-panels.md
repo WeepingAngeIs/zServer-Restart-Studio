@@ -53,6 +53,22 @@ commit/run. Run 46935547556 built successfully and passed non-panel byte
 equivalence, then its visual assertion rejected an unsettled world baseline;
 it is not a completed visual pass.
 
+## Compact pointer evidence follow-up
+
+Run 46936177957, test commit `14f002bbe1328eda24d0985eac9aab9fb428f69d`,
+passed the full focused panel check on those exact beta.3 bytes, producing 22
+original captures. All sampled world flank pixels matched the settled baseline;
+panel body world retention was approximately 55.9%. The native paths, geometry,
+two private previews, approved state preservation and normal exits passed.
+
+Visual review found ordinary hover tooltips obscuring some compact controls in
+that otherwise passing run. A separate bounded follow-up exercises the actual
+MouseHandler movement callback, records intentional hover and then pointer
+dismissal, and captures unobstructed compact Schedules, Rules and Messages.
+It reuses the exact JAR and imports all 22 prior originals without rerunning the
+completed full check. The consolidated artifact distinguishes six new pointer
+captures from the original 22 by actual run/commit/scope. No image is edited.
+
 Prior green beta.2 UI, offline/timezone/reload and deferral-limit evidence remains
 identified by its original candidate and run. It is not repeated or relabeled as
 a beta.3 execution. Private full-pack/custom-font compatibility and actual

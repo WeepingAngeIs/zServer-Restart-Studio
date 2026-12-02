@@ -40,6 +40,7 @@ neoForge {
             loadedMods = [mods.restartstudio_panel]
             gameDirectory = file('../run-panel-client')
             systemProperty 'restartstudio.panel', 'true'
+            systemProperty 'restartstudio.panelReview', providers.gradleProperty('panelReview').getOrElse('false')
             systemProperty 'restartstudio.panelExchange', file('../build/panel-exchange').absolutePath
             systemProperty 'restartstudio.expectedJar', candidate.absolutePath
             systemProperty 'restartstudio.expectedSha', providers.gradleProperty('candidateSha').getOrElse('')

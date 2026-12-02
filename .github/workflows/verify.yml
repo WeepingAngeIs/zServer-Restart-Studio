@@ -148,6 +148,8 @@ jobs:
     if: needs.scope.outputs.panel == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    env:
+      SRS_PANEL_REVIEW: ${{ needs.scope.outputs.package_panel != 'true' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -183,6 +185,14 @@ jobs:
       - name: Verify reused candidate identity
         if: needs.scope.outputs.package_panel != 'true'
         run: python3 tools/panel_candidate.py --reuse
+      - name: Reuse prior green normal and compact visual evidence
+        if: needs.scope.outputs.package_panel != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: Server-Restart-Studio-panel-evidence-14f002bbe1328eda24d0985eac9aab9fb428f69d
+          run-id: 46936177957
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: panel-inputs/prior-visual-evidence
       - name: Compile only the connected panel driver
         run: gradle -p panel-verification --no-daemon panelClasses
       - name: Disposable rendered client dependencies

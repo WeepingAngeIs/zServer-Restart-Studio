@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'build/panel-evidence'
 EXCHANGE = ROOT / 'build/panel-exchange'
 MARKER = '.restartstudio-disposable-ci'
+REVIEW = os.environ.get('SRS_PANEL_REVIEW') == 'true'
 PROPERTIES = '''online-mode=false
 server-ip=127.0.0.1
 server-port=25565
@@ -91,7 +92,8 @@ def prepare():
     write(server / 'whitelist.json', [])
     (ROOT / 'run-panel-client/options.txt').write_text(OPTIONS)
     write(OUT / 'fixture.json', {'scope': 'One actual dedicated server and connected operator on the same standard ubuntu-24.04 hosted runner. Loopback only, vanilla blocks, no external resource packs.',
-                               'framebuffer': [1280, 720], 'guiScales': [2, 3], 'menuBackgroundBlurriness': 5.0,
+                               'framebuffer': [1280, 720], 'guiScales': [3] if REVIEW else [2, 3], 'menuBackgroundBlurriness': 5.0,
+                               'focusedPointerReview': REVIEW,
                                'originalCaptures': True, 'worldOrPlayerDataUploaded': False,
                                'hostParity': 'UNAVAILABLE: no approved disposable PufferPanel fixture. No synthetic relaunch claim.'})
 
@@ -128,14 +130,15 @@ def main():
         command = ['gradle', '-p', 'panel-verification', '--no-daemon', '--project-cache-dir',
                    str(ROOT / f'build/panel-gradle-cache-{role}'), 'runPanelServer' if role == 'server' else 'runPanelClient',
                    f'-PpanelRole={role}', f'-PcandidateSha={sha}',
-                   f'-PcandidateBuildCommit={candidate["commit"]}', f'-PcandidateBuildRun={candidate["runId"]}']
+                   f'-PcandidateBuildCommit={candidate["commit"]}', f'-PcandidateBuildRun={candidate["runId"]}',
+                   f'-PpanelReview={str(REVIEW).lower()}']
         if role == 'client':
             command = ['xvfb-run', '-a', '-s', '-screen 0 1600x1000x24'] + command
         log = (OUT / f'{role}.log').open('w'); logs.append(log)
         processes[role] = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
 
     try:
-        print('START: actual packaged beta.3, live connected scene, native normal and compact panel controls.', flush=True)
+        print('START: actual packaged beta.3; ' + ('compact pointer dismissal follow-up only.' if REVIEW else 'native normal and compact panel controls.'), flush=True)
         start('server'); deadline = time.monotonic() + 240
         while not (EXCHANGE / 'server-ready.json').is_file():
             check()
@@ -157,9 +160,9 @@ def main():
             results.append({'role': role, 'exitCode': process.returncode, 'status': 'PASS', 'exactJarSha256': sha, 'pid': report['pid']})
         if len({p['pid'] for p in results}) != 2:
             raise RuntimeError('Expected two distinct actual game processes.')
-        write(OUT / 'result.json', {'status': 'PASS', 'candidateSha256': sha, 'gameProcesses': results,
-                                  'scope': 'Native local translucent panels at GUI scales 2/3; original framebuffer comparison, geometry, private preview and unchanged approved state. No host parity or repeated scheduler edge tests.'})
-        print('PASS: normal/compact native panels, original screenshots, state preservation, both game processes exited zero.', flush=True)
+        write(OUT / 'result.json', {'status': 'PASS', 'candidateSha256': sha, 'gameProcesses': results, 'focusedPointerReview': REVIEW,
+                                  'scope': 'Compact native pointer dismissal and clear captures only; prior full panel evidence reused.' if REVIEW else 'Native local translucent panels at GUI scales 2/3; original framebuffer comparison, geometry, private preview and unchanged approved state. No host parity or repeated scheduler edge tests.'})
+        print('PASS: ' + ('compact pointer follow-up' if REVIEW else 'normal/compact native panels') + ', original screenshots, state preservation, both game processes exited zero.', flush=True)
     finally:
         for process in processes.values():
             cleanup(process)

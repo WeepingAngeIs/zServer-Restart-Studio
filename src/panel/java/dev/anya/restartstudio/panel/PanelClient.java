@@ -47,6 +47,8 @@ public final class PanelClient {
     private static final Map<String, Object> REPORT = new LinkedHashMap<>();
     private static String captureName, captureScope, baselineName, approved, draftBefore, size = "normal";
     private static boolean captureBaseline, captureBody, initialized, finished, inTick, expectDisconnect;
+    private static final boolean REVIEW = Boolean.getBoolean("restartstudio.panelReview");
+    private static boolean captureHover;
     private static int step, ticks, snapshots, beforeSnapshots, previews, beforePreviews, announcements;
     private static long stepStart, frames, captureAfter, startedWorldTick;
     private static StudioSnapshot last;
@@ -103,9 +105,18 @@ public final class PanelClient {
                     var layout = PanelVisual.inspect(mc().screen); shot.put("layout", layout);
                     shot.put("outsideWorld", PanelVisual.outsideWorld(pixels, output().resolve(baselineName), layout));
                     if (captureBody) shot.put("behindPanel", PanelVisual.behindPanel(pixels, output().resolve(baselineName), layout));
+                    if (REVIEW) {
+                        double x = mc().mouseHandler.xpos() * mc().screen.width / mc().getWindow().getScreenWidth();
+                        double y = mc().mouseHandler.ypos() * mc().screen.height / mc().getWindow().getScreenHeight();
+                        shot.put("nativePointer", Map.of("logicalX", x, "logicalY", y, "intentionalTooltip", captureHover));
+                        if (!captureHover) {
+                            require(x < layout.panel().x() && y < layout.panel().y(), "Pointer did not leave the panel.");
+                            for (var child : mc().screen.children()) require(!child.isMouseOver(x, y), "Native pointer still hovers a control.");
+                        }
+                    }
                 }
             }
-            captureName = null; write("RUNNING", null);
+            captureName = null; captureHover = false; write("RUNNING", null);
         } catch (Throwable failure) { fail(failure); }
     }
     private static boolean productScreen() {
@@ -123,13 +134,17 @@ public final class PanelClient {
         var oldAnnouncement = StudioNetwork.clientAnnouncement;
         StudioNetwork.clientAnnouncement = value -> { if (value.preview()) previews++; else announcements++; oldAnnouncement.accept(value); };
         add("connect actual operator", () -> mc().screen instanceof TitleScreen && mc().getOverlay() == null, () -> {
-            mc().options.guiScale().set(2); mc().options.narrator().set(net.minecraft.client.NarratorStatus.OFF);
+            mc().options.guiScale().set(REVIEW ? 3 : 2); mc().options.narrator().set(net.minecraft.client.NarratorStatus.OFF);
             mc().options.joinedFirstServer = true; mc().getTutorial().setStep(TutorialSteps.NONE); mc().resizeDisplay();
             ConnectScreen.startConnecting(new TitleScreen(), mc(), ServerAddress.parseString("127.0.0.1:25565"),
                     new ServerData("Disposable translucent Studio", "127.0.0.1:25565", ServerData.Type.OTHER), false, null);
         });
         for (String command : List.of("tp @s 0.5 -60 -12.5 0 -5", "gamerule doDaylightCycle false", "time set noon", "weather clear")) {
             add("native scene setup: " + command, () -> connected() && mc().screen == null && settled(), () -> command(command));
+        }
+        if (REVIEW) {
+            REPORT.put("scope", "Focused follow-up only: compact native pointer tooltip dismissal and clear schedule/rules/message captures. Prior passing full normal/compact run is reused unchanged.");
+            reviewSteps(); write("RUNNING", null); return;
         }
         // Vanilla world brightness/vignette adaptation continues after the scene
         // is loaded. Let it converge before comparing menu pixels; do not disable
@@ -179,6 +194,71 @@ public final class PanelClient {
             catch (Exception error) { throw new IllegalStateException(error); }
         });
         write("RUNNING", null);
+    }
+    private static void reviewSteps() {
+        size = "compact";
+        add("settled compact original world", () -> connected() && mc().screen == null && ticks >= 600 && captureName == null, () -> {
+            require(mc().getWindow().getGuiScale() == 3 && mc().getWindow().getGuiScaledHeight() == 240, "Expected compact GUI.");
+            capture("compact-review-00-world.png", "Original world baseline for the separate compact pointer follow-up run.", true, false);
+        });
+        add("native review entry", PanelClient::settled, () -> { beforeSnapshots = snapshots; command("restartstudio"); });
+        add("fresh review fixture", PanelClient::newSnapshot, () -> require(!last.config().enabled && last.config().revision == 0, "Fresh inactive fixture required."));
+        for (int i = 1; i <= 5; i++) addSchedule(i);
+        add("prepare inactive review settings", () -> mc().screen instanceof StudioScreen && settled(), () -> {
+            click("Clock & rules"); typePaged("Time zone", "UTC"); typePaged("Warnings before a stop (seconds)", "");
+            beforeSnapshots = snapshots; click("Save & apply");
+        });
+        add("observe review baseline", PanelClient::newSnapshot, () -> {
+            require(!last.error() && !last.config().enabled && last.config().revision == 1 && last.config().schedules.size() == 5, "Native fixture preparation failed.");
+            signal("visual-begin.json", Map.of("scope", "Compact native pointer follow-up only"));
+        });
+        add("clear compact schedule view", () -> settled() && exists("visual-server-ready.json"), () -> {
+            click("Schedules"); capture("compact-review-01-schedules-clear.png", "Native pointer moved outside the panel; compact schedule controls are unobstructed. This run only supplements the prior green navigation proof.");
+        });
+        add("clear compact rules view", PanelClient::settled, () -> {
+            click("Clock & rules"); reveal("Maximum deferral actions");
+            capture("compact-review-02-rules-clear.png", "Native pointer outside all controls: readable compact deferral rules, cancellation control, pagination and footer.");
+        });
+        add("intentional native message tooltip", PanelClient::settled, () -> {
+            click("Messages"); typePaged("Warning message (styled / installed emoji)", "&6Quiet stop in &e{remaining}&6. &7{schedule}");
+            type("Example seconds", "30");
+            capture("compact-review-03-messages-hover.png", "Intentional native hover over preview schedule: ordinary Minecraft tooltip overlay before pointer dismissal.");
+            captureHover = true;
+            var selector = mc().screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                    .filter(b -> b.getMessage().getString().startsWith("Preview schedule")).findFirst().orElseThrow();
+            movePointer(selector.getX() + selector.getWidth() / 2.0, selector.getY() + 10);
+        });
+        add("dismiss tooltip with native pointer", PanelClient::settled, () -> {
+            require(optionalField("Example seconds").getValue().equals("30"), "Tooltip interaction changed input.");
+            capture("compact-review-04-messages-clear.png", "Same message view after real MouseHandler movement outside the panel: tooltip dismissed, countdown field and feedback fully visible; no screenshot edits.");
+            check("native-tooltip-dismissal", "Actual MouseHandler.onMove callback moves the pointer outside all controls; next original framebuffer shows the unchanged field and unoverlapped rows.");
+        });
+        add("discard review-only draft", PanelClient::settled, () -> { click("Close"); click("Discard draft"); });
+        add("finish pointer review", () -> mc().screen == null && ticks >= 60 && captureName == null, () -> {
+            require(previews == 0 && announcements == 0, "Focused review unexpectedly emitted a preview or announcement.");
+            signal("visual-end.json", Map.of("status", "PASS", "scope", "Compact pointer dismissal only"));
+        });
+        add("normal review fixture stop", () -> settled() && exists("visual-server-pass.json"), () -> {
+            signal("client-complete.json", Map.of("status", "PASS", "capturedScreens", SHOTS.size())); expectDisconnect = true; command("stop");
+        });
+        add("original review disconnect", () -> mc().screen instanceof DisconnectedScreen && settled(), () -> capture("compact-review-05-stop.png", "Normal disposable follow-up disconnect; no scheduled shutdown or host relaunch claim."));
+        add("finish review client", PanelClient::settled, () -> {
+            try { finished = true; write("PASS", "Compact pointer dismissal and unobstructed controls captured. Prior full normal/compact evidence reused, not rerun."); mc().stop(); }
+            catch (Exception error) { throw new IllegalStateException(error); }
+        });
+    }
+    private static void movePointer(double logicalX, double logicalY) {
+        double x = logicalX * mc().getWindow().getScreenWidth() / mc().screen.width;
+        double y = logicalY * mc().getWindow().getScreenHeight() / mc().screen.height;
+        try {
+            // Invoke the actual native cursor callback, not fields or product code.
+            // A GLFW warp alone did not deliver motion in the earlier Xvfb run.
+            var callback = mc().mouseHandler.getClass().getDeclaredMethod("onMove", long.class, double.class, double.class);
+            callback.setAccessible(true); callback.invoke(mc().mouseHandler, mc().getWindow().getWindow(), x, y);
+            require(Math.abs(mc().mouseHandler.xpos() - x) < .01 && Math.abs(mc().mouseHandler.ypos() - y) < .01,
+                    "Native cursor callback did not update the observed pointer.");
+            INPUTS.add(Map.of("pointerCallback", "MouseHandler.onMove", "logicalX", logicalX, "logicalY", logicalY));
+        } catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
     }
     private static void addSchedule(int number) {
         add("add schedule " + number, () -> mc().screen instanceof StudioScreen && settled(), () -> {
@@ -292,7 +372,10 @@ public final class PanelClient {
     private static void capture(String name, String scope) { capture(name, scope, false, false); }
     private static void capture(String name, String scope, boolean baseline, boolean body) {
         require(captureName == null, "Capture pending."); captureName = name; captureScope = scope; captureBaseline = baseline; captureBody = body;
-        if (mc().screen != null) GLFW.glfwSetCursorPos(mc().getWindow().getWindow(), 3, 3);
+        if (mc().screen != null) {
+            if (REVIEW) movePointer(2, 2);
+            else GLFW.glfwSetCursorPos(mc().getWindow().getWindow(), 3, 3);
+        }
         captureAfter = frames + 5;
     }
     private static void write(String status, String detail) throws Exception {
