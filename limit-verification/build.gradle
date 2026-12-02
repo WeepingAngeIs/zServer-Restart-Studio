@@ -1,0 +1,51 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+group = 'dev.anya.restartstudio.limits'
+version = '1.0.0'
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+repositories { mavenCentral() }
+def candidate = file('../limit-inputs/Server-Restart-Studio-1.21.1-neoforge-0.1.0-beta.2.jar')
+def role = providers.gradleProperty('limitRole').getOrElse('client')
+layout.buildDirectory = file('../build/limit-driver-' + role)
+sourceSets {
+    main { java.setSrcDirs([]); resources.setSrcDirs([]) }
+    limits { java.srcDirs = ['../src/limits/java']; resources.srcDirs = ['../src/limits/resources'] }
+}
+dependencies { limitsImplementation files(candidate) }
+neoForge {
+    version = '21.1.249'
+    addModdingDependenciesTo(sourceSets.limits)
+    mods { restartstudio_limits { sourceSet sourceSets.limits } }
+    runs {
+        limitServer {
+            server()
+            programArgument '--nogui'
+            sourceSet = sourceSets.limits
+            loadedMods = [mods.restartstudio_limits]
+            gameDirectory = file('../run-limit-server')
+            systemProperty 'restartstudio.limits', 'true'
+            systemProperty 'restartstudio.limitExchange', file('../build/limit-exchange').absolutePath
+            systemProperty 'restartstudio.expectedJar', candidate.absolutePath
+            systemProperty 'user.timezone', 'UTC'
+            jvmArgument '-Xmx2G'
+        }
+        limitClient {
+            client()
+            sourceSet = sourceSets.limits
+            loadedMods = [mods.restartstudio_limits]
+            gameDirectory = file('../run-limit-client')
+            systemProperty 'restartstudio.limits', 'true'
+            systemProperty 'restartstudio.limitExchange', file('../build/limit-exchange').absolutePath
+            systemProperty 'restartstudio.expectedJar', candidate.absolutePath
+            systemProperty 'user.timezone', 'UTC'
+            programArguments.addAll '--username', 'StudioOperator', '--width', '1280', '--height', '720'
+            jvmArgument '-Xmx2G'
+        }
+    }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 21 }
+tasks.matching { it.name in ['compileLimitsJava', 'runLimitServer', 'runLimitClient'] }.configureEach {
+    doFirst { if (System.getenv('GITHUB_ACTIONS') != 'true') throw new GradleException('Hosted-only native deferral verification.') }
+}
