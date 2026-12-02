@@ -303,7 +303,7 @@ public final class StudioScreen extends Screen {
             ScheduleSpec selected = selectedPreviewSchedule(proposed.schedules);
             String scheduleId = selected == null ? "" : selected.id;
             StudioNetwork.sendRequest("preview", StudioNetwork.GSON.toJson(proposed), scheduleId, seconds, snapshot.config().revision);
-            feedback = "Preparing a private example. Settings remain unchanged.";
+            feedback = "Private preview leaves server settings unchanged.";
             error = false;
         } catch (RuntimeException invalid) { fail("Could not preview. " + safe(invalid)); }
     }

@@ -2,6 +2,8 @@
 
 Candidate `0.1.0-beta.2` changes two product surfaces: truthful save feedback from the approved scheduler state, and a native Messages-tab selector for the draft schedule used by preview. Selection is retained by schedule ID across tab/page/scale changes; deleting the selected schedule falls back to the remaining schedule, and an empty draft uses the existing generic example. The selector does not save or enable anything. A separate row keeps it clear of message fields, pagination and countdown controls at compact scale.
 
+Review of the original captures from [the first focused UI pass](https://github.com/WeepingAngeIs/zServer-Restart-Studio/actions/runs/46834844429) also confirmed stale “Preparing” feedback after returning from preview. The final candidate uses a neutral statement that remains accurate before and after preview; every native return now checks it. That earlier pass tested JAR SHA-256 `7ed3af9c0e688107d3bc106d2b8083dc857417319215d525fb56c1981dfa468d` at commit `bd8cc324387c3bf3c214b78edc18d54cc339cb41`; the next evidence manifest identifies the updated exact candidate separately.
+
 The existing authorized branch and standard free hosted workflow are retained. A small scope job routes only the bounded UI/version/harness changes to focused checks. A change to scheduler/core or other product files continues to use the full workflow; the permitted server-service difference is restricted to the exact save-feedback replacement. Manual full verification remains available. No prior suite is silently represented as testing the new candidate.
 
 ## Native test scope

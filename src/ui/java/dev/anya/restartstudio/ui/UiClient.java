@@ -300,6 +300,8 @@ public final class UiClient {
         add("preserve draft after " + image, () -> mc().screen instanceof StudioScreen && settled(), () -> {
             require(draftBefore.equals(UiSupport.JSON.toJson(studio().draftForReview())) && studio().hasUnsavedChanges(), "Return lost or saved the private draft.");
             require(field("Example seconds").getValue().equals(Integer.toString(seconds)), "Example countdown lost on return.");
+            require("Private preview leaves server settings unchanged.".equals(readField(studio(), "feedback")), "Return retained misleading preview-progress feedback.");
+            check("return-feedback-" + image, "Native return retains a truthful neutral preview status, the unsaved draft and its countdown.");
             assertPrivate();
         });
     }

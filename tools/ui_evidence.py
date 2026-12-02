@@ -49,7 +49,8 @@ def main():
                 'headlessEvidence': 'Server state/lifecycle checks have logs/results and no screenshots. Actual connected client captures are separately identified.',
                 'reusedEvidence': [
                     {'runId': 46524178529, 'commit': '5cc28b4fb07372bc7cfdee0e5b83d88a028e841c', 'scope': 'Prior beta.1 scheduler/unit, emoji, mixed-client and broad visual coverage; not rerun or relabeled as beta.2.'},
-                    {'runId': 46810450255, 'commit': 'c98217c2605bcdc2be52ca14dfab9ccd01a31242', 'scope': 'Prior beta.1 native persistence and exact ServerStopper coexistence; not rerun or relabeled as beta.2.'}],
+                    {'runId': 46810450255, 'commit': 'c98217c2605bcdc2be52ca14dfab9ccd01a31242', 'scope': 'Prior beta.1 native persistence and exact ServerStopper coexistence; not rerun or relabeled as beta.2.'},
+                    {'runId': 46834844429, 'commit': 'bd8cc324387c3bf3c214b78edc18d54cc339cb41', 'jarSha256': '7ed3af9c0e688107d3bc106d2b8083dc857417319215d525fb56c1981dfa468d', 'scope': 'Prior focused beta.2 UI pass. Screenshot review then found stale Preparing feedback after preview; final candidate checks truthful return feedback on updated bytes.'}],
                 'limits': ['No full Unyielding or private inputs.', 'No new emoji/dependency coexistence or restart test of beta.2; unchanged code retains separately identified baseline evidence.',
                            'No live/TEST/panel/PC access, host supervision, merge, release or product publication.',
                            'Operator level four permits native /stop; second actual client is a non-operator.',
