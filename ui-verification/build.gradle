@@ -1,0 +1,55 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+group = 'dev.anya.restartstudio.ui'
+version = '1.0.0'
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+repositories { mavenCentral() }
+def candidate = file('../build/libs/Server-Restart-Studio-1.21.1-neoforge-0.1.0-beta.2.jar')
+def role = providers.gradleProperty('uiRole').getOrElse('operator')
+// Simultaneous real clients use separate task outputs and project caches.
+layout.buildDirectory = file('../build/ui-driver-' + role)
+sourceSets {
+    main { java.setSrcDirs([]); resources.setSrcDirs([]) }
+    ui { java.srcDirs = ['../src/ui/java']; resources.srcDirs = ['../src/ui/resources'] }
+}
+dependencies { uiImplementation files(candidate) }
+neoForge {
+    version = '21.1.249'
+    addModdingDependenciesTo(sourceSets.ui)
+    mods { restartstudio_ui { sourceSet sourceSets.ui } }
+    runs {
+        uiServer {
+            server()
+            programArgument '--nogui'
+            sourceSet = sourceSets.ui
+            loadedMods = [mods.restartstudio_ui]
+            gameDirectory = file('../run-ui-server')
+            systemProperty 'restartstudio.ui', 'true'
+            systemProperty 'restartstudio.uiExchange', file('../build/ui-exchange').absolutePath
+            systemProperty 'restartstudio.expectedJar', candidate.absolutePath
+            systemProperty 'restartstudio.expectedSha', providers.gradleProperty('candidateSha').getOrElse('')
+            systemProperty 'user.timezone', 'UTC'
+            jvmArgument '-Xmx2G'
+        }
+        uiClient {
+            client()
+            sourceSet = sourceSets.ui
+            loadedMods = [mods.restartstudio_ui]
+            gameDirectory = file('../run-ui-' + role)
+            systemProperty 'restartstudio.ui', 'true'
+            systemProperty 'restartstudio.uiRole', role
+            systemProperty 'restartstudio.uiExchange', file('../build/ui-exchange').absolutePath
+            systemProperty 'restartstudio.expectedJar', candidate.absolutePath
+            systemProperty 'restartstudio.expectedSha', providers.gradleProperty('candidateSha').getOrElse('')
+            systemProperty 'user.timezone', 'UTC'
+            programArguments.addAll '--username', (role == 'witness' ? 'StudioWitness' : 'StudioOperator'), '--width', '1280', '--height', '720'
+            jvmArgument '-Xmx2G'
+        }
+    }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 21 }
+tasks.matching { it.name in ['compileUiJava', 'runUiServer', 'runUiClient'] }.configureEach {
+    doFirst { if (System.getenv('GITHUB_ACTIONS') != 'true') throw new GradleException('Hosted-only verification.') }
+}

@@ -147,7 +147,9 @@ public final class StudioService {
                     service.engine().update(draft, request.revision());
                     service.runtimePaused = false; service.fault = null;
                     RestartStudio.LOG.info("Settings revision {} approved by {}.", service.engine().config().revision, player.getGameProfile().getName());
-                    feedback(player, "Saved. The server's approved settings are now active.", false);
+                    feedback(player, service.engine().config().enabled
+                            ? "Saved. Scheduler is enabled."
+                            : "Saved. Scheduler is inactive.", false);
                 }
                 case "preview" -> {
                     if (!StudioNetwork.companion(player)) throw new IllegalArgumentException("The Studio client companion is required for a private preview.");

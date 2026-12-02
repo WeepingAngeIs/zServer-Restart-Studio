@@ -44,7 +44,7 @@ public final class StudioScreen extends Screen {
     private String feedback;
     private String previewSeconds = "300";
     private String deferMinutes = "5";
-    private int previewSchedule;
+    private String previewScheduleId = "";
 
     public StudioScreen(StudioSnapshot snapshot) {
         super(Component.literal("Server Restart Studio"));
@@ -187,7 +187,24 @@ public final class StudioScreen extends Screen {
                 new FieldSpec("Warning plain-text fallback", "warningFallback", "Readable message for a client without the emoji, font, asset or companion. Variables: {remaining}, {seconds}, {time}, {reason}, {schedule}.", StudioConfig.MAX_TEMPLATE_LENGTH),
                 new FieldSpec("Final message (styled / installed emoji)", "finalMessage", "Sent when the normal world-save and shutdown path begins. Never a command. Variables: {remaining}, {seconds}, {time}, {reason}, {schedule}.", StudioConfig.MAX_TEMPLATE_LENGTH),
                 new FieldSpec("Final plain-text fallback", "finalFallback", "Readable final message for clients without the rendering support.", StudioConfig.MAX_TEMPLATE_LENGTH));
-        formFields(fields, 65, contentBottom());
+        // Reserve a full row for selecting the schedule used by the preview.
+        // Keep this independent of the paged message fields and the countdown row.
+        formFields(fields, 65, height - 119);
+        ScheduleSpec selected = selectedPreviewSchedule(draft.schedules);
+        int selectedIndex = selected == null ? -1 : draft.schedules.indexOf(selected);
+        String selection = selected == null ? "Preview schedule: example"
+                : "Preview schedule (" + (selectedIndex + 1) + "/" + draft.schedules.size() + "): " + selected.name;
+        SilentButton selector = button(8, height - 112, width - 16,
+                font.plainSubstrByWidth(selection, width - 30), () -> {
+                    int next = (draft.schedules.indexOf(selectedPreviewSchedule(draft.schedules)) + 1) % draft.schedules.size();
+                    previewScheduleId = draft.schedules.get(next).id;
+                    rebuildWidgets();
+                });
+        selector.active = !waiting && draft.schedules.size() > 1;
+        tip(selector, selected == null ? "No schedules in this draft. Preview uses a generic example."
+                : "Preview uses " + selected.name + (draft.schedules.size() > 1
+                ? ". Click to select the next draft schedule." : ". This is the only draft schedule.")
+                + " Selection does not save or enable anything.");
         int controls = height - 86;
         int previewWidth = Math.max(66, Math.min(95, width - 210));
         tip(button(119, controls, previewWidth, "Preview", this::preview),
@@ -283,11 +300,20 @@ public final class StudioScreen extends Screen {
             StudioConfig proposed = materialized();
             int seconds = Integer.parseInt(previewSeconds.trim());
             if (seconds < 0 || seconds > 86400) throw new IllegalArgumentException("Example seconds must be 0–86400.");
-            String scheduleId = proposed.schedules.isEmpty() ? "" : proposed.schedules.get(Math.floorMod(previewSchedule, proposed.schedules.size())).id;
+            ScheduleSpec selected = selectedPreviewSchedule(proposed.schedules);
+            String scheduleId = selected == null ? "" : selected.id;
             StudioNetwork.sendRequest("preview", StudioNetwork.GSON.toJson(proposed), scheduleId, seconds, snapshot.config().revision);
             feedback = "Preparing a private example. Settings remain unchanged.";
             error = false;
         } catch (RuntimeException invalid) { fail("Could not preview. " + safe(invalid)); }
+    }
+
+    private ScheduleSpec selectedPreviewSchedule(List<ScheduleSpec> schedules) {
+        if (schedules.isEmpty()) { previewScheduleId = ""; return null; }
+        ScheduleSpec selected = schedules.stream().filter(schedule -> schedule.id.equals(previewScheduleId))
+                .findFirst().orElse(schedules.getFirst());
+        previewScheduleId = selected.id;
+        return selected;
     }
 
     private void control(String action, StudioSnapshot.Occurrence occurrence) {

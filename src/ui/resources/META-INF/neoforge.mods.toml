@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+[[mods]]
+modId="restartstudio_ui"
+version="1.0.0"
+displayName="Disposable native Studio UI verification"
+description='''Separate hosted test driver, never included in the production JAR.'''
+[[dependencies.restartstudio_ui]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.249,21.2)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.restartstudio_ui]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
+[[dependencies.restartstudio_ui]]
+modId="serverrestartstudio"
+type="required"
+versionRange="[0.1.0-beta.2]"
+ordering="AFTER"
+side="BOTH"
