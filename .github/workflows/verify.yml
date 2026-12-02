@@ -17,16 +17,20 @@ on:
       - 'ui-verification/**'
       - 'tools/ui_*.py'
       - 'tools/verification_scope.py'
+      - 'src/panel/**'
+      - 'panel-verification/**'
+      - 'tools/panel_*.py'
       - '.github/workflows/verify.yml'
   workflow_dispatch:
     inputs:
       suite:
         description: Verification scope
         type: choice
-        options: [full, ui]
+        options: [full, ui, panel]
         default: full
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: restart-studio-${{ github.ref }}
   cancel-in-progress: true
@@ -36,6 +40,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       focused: ${{ steps.scope.outputs.focused }}
+      panel: ${{ steps.scope.outputs.panel }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,7 +49,7 @@ jobs:
         run: python3 tools/verification_scope.py
   verify:
     needs: scope
-    if: needs.scope.outputs.focused != 'true'
+    if: needs.scope.outputs.focused != 'true' && needs.scope.outputs.panel != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -136,4 +141,60 @@ jobs:
         with:
           name: Server-Restart-Studio-ui-evidence-${{ github.sha }}
           path: build/ui-evidence/
+          if-no-files-found: warn
+  panel:
+    needs: scope
+    if: needs.scope.outputs.panel == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+          cache-read-only: true
+      - name: Retrieve verified beta.2 for unchanged-code proof
+        uses: actions/download-artifact@v4
+        with:
+          name: Server-Restart-Studio-ui-test-jar-2ce40d01e4f31e0cdec1e7a56807d41e54483867
+          run-id: 46835673669
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: panel-inputs/prior-artifact
+      - name: Package beta.3 and compare non-panel production classes
+        run: |
+          gradle --no-daemon jar
+          python3 tools/panel_candidate.py
+      - name: Compile only the connected panel driver
+        run: gradle -p panel-verification --no-daemon panelClasses
+      - name: Disposable rendered client dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth libgl1-mesa-dri libglx-mesa0
+      - name: Native normal and compact translucent panels
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+        run: python3 tools/panel_run.py
+      - name: Index original captures and exact candidate
+        if: always()
+        run: python3 tools/panel_evidence.py
+      - name: Exact translucent panel candidate
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Server-Restart-Studio-panel-test-jar-${{ github.sha }}
+          path: |
+            build/libs/Server-Restart-Studio-1.21.1-neoforge-0.1.0-beta.3.jar
+            build/panel-evidence/CANDIDATE-SHA256.txt
+          if-no-files-found: warn
+      - name: Consolidated original panel evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Server-Restart-Studio-panel-evidence-${{ github.sha }}
+          path: build/panel-evidence/
           if-no-files-found: warn

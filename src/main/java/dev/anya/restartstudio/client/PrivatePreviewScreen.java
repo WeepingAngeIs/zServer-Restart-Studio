@@ -50,11 +50,16 @@ public final class PrivatePreviewScreen extends Screen {
     }
 
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(0, 0, width, height, 0xE5101421);
-        graphics.drawCenteredString(font, title, width / 2, 10, 0xFFE1D4FF);
-        graphics.drawCenteredString(font, "Only you can see this. No stop is scheduled.", width / 2, 25, 0xFFC4C9D9);
-        graphics.drawCenteredString(font, font.plainSubstrByWidth(explanation, width - 16), width / 2, 39, 0xFFBAC7D8);
-        graphics.enableScissor(0, 55, width, height - 34);
+        int cardWidth = Math.min(420, width - (width >= 400 ? 48 : 24));
+        int cardLeft = (width - cardWidth) / 2;
+        int cardTop = 15;
+        // Only this small header and vanilla chat's own local line backing are
+        // tinted. The preview never covers or blurs the full live world.
+        graphics.fill(cardLeft, cardTop, cardLeft + cardWidth, cardTop + 54, 0xD81B2236);
+        graphics.drawCenteredString(font, title, width / 2, cardTop + 7, 0xFFE1D4FF);
+        graphics.drawCenteredString(font, font.plainSubstrByWidth("Only you can see this. No stop is scheduled.", cardWidth - 16), width / 2, cardTop + 22, 0xFFC4C9D9);
+        graphics.drawCenteredString(font, font.plainSubstrByWidth(explanation, cardWidth - 16), width / 2, cardTop + 37, 0xFFBAC7D8);
+        graphics.enableScissor(0, cardTop + 59, width, height - 34);
         try {
             // The same vanilla chat renderer uses the same Font mixins as real announcements.
             chat.render(graphics, minecraft.gui.getGuiTicks(), mouseX, mouseY, true);

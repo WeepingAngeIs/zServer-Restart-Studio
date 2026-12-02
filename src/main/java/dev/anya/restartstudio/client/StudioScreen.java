@@ -7,7 +7,6 @@ import dev.anya.restartstudio.net.StudioSnapshot;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
@@ -24,7 +23,7 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 /** Server-approved snapshots with a private local draft; no authority lives in this screen. */
-public final class StudioScreen extends Screen {
+public final class StudioScreen extends StudioPanelScreen {
     public enum Tab { SCHEDULES, CLOCK, MESSAGES, PENDING }
     private record Label(int x, int y, String text, int color) { }
     private record FieldSpec(String label, String key, String help, int limit) { }
@@ -87,12 +86,16 @@ public final class StudioScreen extends Screen {
     }
 
     @Override protected void init() {
+        layoutPanel(420, 288);
         labels.clear();
-        int tabWidth = (width - 19) / 4;
+        int tabWidth = (panelWidth - 19) / 4;
         String[] names = { "Schedules", "Clock & rules", "Messages", "Next stops" };
         for (Tab item : Tab.values()) {
+            String fullName = names[item.ordinal()];
+            String visibleName = item == Tab.CLOCK && font.width(fullName) > tabWidth - 8 ? "Clock" : fullName;
             SilentButton button = button(8 + item.ordinal() * (tabWidth + 1), 37, tabWidth,
-                    names[item.ordinal()], () -> { tab = item; page = 0; rebuildWidgets(); });
+                    visibleName, () -> { tab = item; page = 0; rebuildWidgets(); });
+            if (!visibleName.equals(fullName)) tip(button, fullName);
             button.active = !waiting && tab != item;
         }
         switch (tab) {
@@ -102,14 +105,14 @@ public final class StudioScreen extends Screen {
             case PENDING -> pending();
         }
         pagination();
-        int footer = height - 26;
+        int footer = panelHeight - 26;
         button(8, footer, 91, waiting ? "Saving..." : "Save & apply", this::save);
         button(104, footer, 68, "Refresh", this::refresh);
-        button(width - 76, footer, 68, "Close", this::onClose);
+        button(panelWidth - 76, footer, 68, "Close", this::onClose);
     }
 
     private SilentButton button(int x, int y, int w, String value, Runnable action) {
-        SilentButton button = new SilentButton(x, y, w, value, action);
+        SilentButton button = new SilentButton(panelLeft + x, panelTop + y, w, value, action);
         button.active = !waiting;
         addRenderableWidget(button);
         return button;
@@ -117,10 +120,10 @@ public final class StudioScreen extends Screen {
 
     private void tip(SilentButton button, String help) { button.setTooltip(Tooltip.create(Component.literal(help))); }
     private void label(int x, int y, String value, int color) { labels.add(new Label(x, y, value, color)); }
-    private int contentBottom() { return height - 92; }
+    private int contentBottom() { return panelHeight - 92; }
 
     private EditBox field(String name, String value, int x, int y, int w, int limit, Consumer<String> set, String help) {
-        EditBox box = new EditBox(font, x, y, w, 19, Component.literal(name));
+        EditBox box = new EditBox(font, panelLeft + x, panelTop + y, w, 19, Component.literal(name));
         box.setMaxLength(limit);
         box.setValue(value == null ? "" : value);
         box.setResponder(set);
@@ -135,7 +138,7 @@ public final class StudioScreen extends Screen {
         add.active = !waiting && draft.schedules.size() < StudioConfig.MAX_SCHEDULES;
         tip(add,
                 "Add a schedule to your draft. It becomes active only after Save & apply.");
-        tip(button(110, 64, Math.min(width - 118, 155), draft.enabled ? "Scheduler: ENABLED" : "Scheduler: INACTIVE", () -> {
+        tip(button(110, 64, Math.min(panelWidth - 118, 155), draft.enabled ? "Scheduler: ENABLED" : "Scheduler: INACTIVE", () -> {
             draft.enabled = !draft.enabled;
             changed();
             rebuildWidgets();
@@ -144,22 +147,24 @@ public final class StudioScreen extends Screen {
         pages = Math.max(1, (draft.schedules.size() + capacity - 1) / capacity);
         clampPage();
         if (draft.schedules.isEmpty()) {
-            label(10, 102, "No schedules yet. Fresh installations are inactive.", MUTED);
-            label(10, 118, "Add a schedule, choose a zone, then Save & apply.", MUTED);
+            if (panelHeight >= 232) {
+                label(10, 102, "No schedules yet. Fresh installations are inactive.", MUTED);
+                label(10, 118, "Add a schedule, choose a zone, then Save & apply.", MUTED);
+            } else label(10, 98, "No schedules yet. Add one, then Save & apply.", MUTED);
         }
         for (int i = page * capacity, row = 0; i < Math.min(draft.schedules.size(), (page + 1) * capacity); i++, row++) {
             ScheduleSpec schedule = draft.schedules.get(i);
             int y = 94 + row * 26;
             String summary = schedule.name + " · " + schedule.time;
-            SilentButton edit = button(8, y, width - 102, font.plainSubstrByWidth(summary, width - 114),
+            SilentButton edit = button(8, y, panelWidth - 102, font.plainSubstrByWidth(summary, panelWidth - 114),
                     () -> minecraft.setScreen(new ScheduleEditScreen(this, schedule)));
             tip(edit, schedule.name + " — " + schedule.kind + " at " + schedule.time + ". Click to edit.");
-            tip(button(width - 90, y, 43, schedule.enabled ? "On" : "Off", () -> {
+            tip(button(panelWidth - 90, y, 43, schedule.enabled ? "On" : "Off", () -> {
                 schedule.enabled = !schedule.enabled;
                 changed();
                 rebuildWidgets();
             }), "Enable or disable this schedule in the draft.");
-            tip(button(width - 43, y, 35, "Del", () -> {
+            tip(button(panelWidth - 43, y, 35, "Del", () -> {
                 draft.schedules.remove(schedule);
                 changed();
                 rebuildWidgets();
@@ -174,7 +179,7 @@ public final class StudioScreen extends Screen {
                 new FieldSpec("Maximum total deferral (minutes)", "deferMinutes", "Hard maximum cumulative deferral for each occurrence.", 6),
                 new FieldSpec("Maximum deferral actions", "deferCount", "How many times an operator may defer one occurrence.", 3));
         formFields(fields, 65, contentBottom() - 27);
-        tip(button(8, contentBottom() - 20, Math.min(width - 16, 185), draft.allowCancel ? "Cancel current run: allowed" : "Cancel current run: disabled", () -> {
+        tip(button(8, contentBottom() - 20, Math.min(panelWidth - 16, 185), draft.allowCancel ? "Cancel current run: allowed" : "Cancel current run: disabled", () -> {
             draft.allowCancel = !draft.allowCancel;
             changed();
             rebuildWidgets();
@@ -189,13 +194,13 @@ public final class StudioScreen extends Screen {
                 new FieldSpec("Final plain-text fallback", "finalFallback", "Readable final message for clients without the rendering support.", StudioConfig.MAX_TEMPLATE_LENGTH));
         // Reserve a full row for selecting the schedule used by the preview.
         // Keep this independent of the paged message fields and the countdown row.
-        formFields(fields, 65, height - 119);
+        formFields(fields, 65, panelHeight - 119);
         ScheduleSpec selected = selectedPreviewSchedule(draft.schedules);
         int selectedIndex = selected == null ? -1 : draft.schedules.indexOf(selected);
         String selection = selected == null ? "Preview schedule: example"
                 : "Preview schedule (" + (selectedIndex + 1) + "/" + draft.schedules.size() + "): " + selected.name;
-        SilentButton selector = button(8, height - 112, width - 16,
-                font.plainSubstrByWidth(selection, width - 30), () -> {
+        SilentButton selector = button(8, panelHeight - 112, panelWidth - 16,
+                font.plainSubstrByWidth(selection, panelWidth - 30), () -> {
                     int next = (draft.schedules.indexOf(selectedPreviewSchedule(draft.schedules)) + 1) % draft.schedules.size();
                     previewScheduleId = draft.schedules.get(next).id;
                     rebuildWidgets();
@@ -205,11 +210,11 @@ public final class StudioScreen extends Screen {
                 : "Preview uses " + selected.name + (draft.schedules.size() > 1
                 ? ". Click to select the next draft schedule." : ". This is the only draft schedule.")
                 + " Selection does not save or enable anything.");
-        int controls = height - 86;
-        int previewWidth = Math.max(66, Math.min(95, width - 210));
+        int controls = panelHeight - 86;
+        int previewWidth = Math.max(66, Math.min(95, panelWidth - 210));
         tip(button(119, controls, previewWidth, "Preview", this::preview),
                 "Private, silent preview with your draft and example countdown. Does not save, broadcast or schedule anything.");
-        field("Example seconds", previewSeconds, width - 76, controls, 68, 6, value -> previewSeconds = value,
+        field("Example seconds", previewSeconds, panelWidth - 76, controls, 68, 6, value -> previewSeconds = value,
                 "Example remaining seconds for the private preview. 300 means five minutes; 0 previews the final message.");
     }
 
@@ -221,7 +226,7 @@ public final class StudioScreen extends Screen {
             FieldSpec spec = fields.get(i);
             int lineY = y + row * 42;
             label(10, lineY, spec.label(), TEXT);
-            field(spec.label(), text.get(spec.key()), 8, lineY + 13, width - 16, spec.limit(), value -> {
+            field(spec.label(), text.get(spec.key()), 8, lineY + 13, panelWidth - 16, spec.limit(), value -> {
                 text.put(spec.key(), value);
                 changed();
             }, spec.help());
@@ -248,7 +253,7 @@ public final class StudioScreen extends Screen {
             cancel.active = !waiting && snapshot.config().allowCancel;
             tip(cancel, "Explicitly cancel only this occurrence. It stays cancelled after a reload or restart.");
         }
-        field("Deferral minutes", deferMinutes, width - 76, height - 86, 68, 6, value -> deferMinutes = value,
+        field("Deferral minutes", deferMinutes, panelWidth - 76, panelHeight - 86, 68, 6, value -> deferMinutes = value,
                 "Minutes to add when you press Defer this run. Total deferral remains bounded by server settings.");
     }
 
@@ -259,7 +264,7 @@ public final class StudioScreen extends Screen {
     }
 
     private void pagination() {
-        int y = height - 86;
+        int y = panelHeight - 86;
         button(8, y, 27, "<", () -> { page--; rebuildWidgets(); }).active = !waiting && page > 0;
         label(42, y + 6, (page + 1) + " / " + pages, MUTED);
         button(85, y, 27, ">", () -> { page++; rebuildWidgets(); }).active = !waiting && page + 1 < pages;
@@ -369,24 +374,20 @@ public final class StudioScreen extends Screen {
     }
 
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(0, 0, width, height, 0xFF111625);
-        graphics.fill(0, 0, width, 59, 0xFF1B2236);
-        graphics.fill(0, height - 59, width, height, 0xFF1B2236);
-        graphics.drawString(font, "Server Restart Studio" + (dirty ? " · draft" : ""), 9, 8, ACCENT, false);
+        paintPanel(graphics, 59, 59);
+        panelText(graphics, "Server Restart Studio" + (dirty ? " · draft" : ""), 9, 8, ACCENT);
         String status = snapshot.status() == null ? "" : snapshot.status();
         if (status.equals("Active. The host must be configured separately if it should relaunch after a stop."))
             status = "Active: stop only. Host controls relaunch.";
         else if (status.equals("Inactive. Review schedules and time zone before enabling."))
             status = "Inactive. Review settings before enabling.";
-        graphics.drawString(font, font.plainSubstrByWidth(status, width - 18), 9, 23, MUTED, false);
-        for (Label label : labels) graphics.drawString(font, font.plainSubstrByWidth(label.text(), width - label.x() - 8), label.x(), label.y(), label.color(), false);
-        List<net.minecraft.util.FormattedCharSequence> lines = font.split(Component.literal(feedback == null ? "" : feedback), width - 18);
-        for (int i = 0; i < Math.min(2, lines.size()); i++) graphics.drawString(font, lines.get(i), 9, height - 55 + i * 10, error ? 0xFFFFB5BB : MUTED, false);
+        panelText(graphics, status, 9, 23, MUTED);
+        for (Label label : labels) backedLabel(graphics, label.text(), label.x(), label.y(), label.color());
+        List<net.minecraft.util.FormattedCharSequence> lines = font.split(Component.literal(feedback == null ? "" : feedback), panelWidth - 18);
+        for (int i = 0; i < Math.min(2, lines.size()); i++) graphics.drawString(font, lines.get(i), panelLeft + 9, panelTop + panelHeight - 55 + i * 10, error ? 0xFFFFB5BB : MUTED, false);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
-    @Override public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) { }
-    @Override public boolean isPauseScreen() { return false; }
     @Override public void onClose() {
         if (dirty) minecraft.setScreen(new DiscardDraftScreen(this, () -> minecraft.setScreen(null)));
         else minecraft.setScreen(null);
@@ -398,7 +399,7 @@ public final class StudioScreen extends Screen {
         return super.keyPressed(key, scanCode, modifiers);
     }
     @Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        if (y >= 60 && y < height - 60 && dy != 0) {
+        if (inPanelContent(x, y, 60, panelHeight - 60) && dy != 0) {
             int target = Math.max(0, Math.min(pages - 1, page + (dy < 0 ? 1 : -1)));
             if (target != page) { page = target; rebuildWidgets(); return true; }
         }

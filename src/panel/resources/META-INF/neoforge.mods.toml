@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+[[mods]]
+modId="restartstudio_panel"
+version="1.0.0"
+displayName="Disposable native translucent Studio verification"
+description='''Separate hosted test driver. Never included in the production JAR.'''
+[[dependencies.restartstudio_panel]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.249]"
+ordering="NONE"
+side="BOTH"
+[[dependencies.restartstudio_panel]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
+[[dependencies.restartstudio_panel]]
+modId="serverrestartstudio"
+type="required"
+versionRange="[0.1.0-beta.3]"
+ordering="AFTER"
+side="BOTH"

@@ -1,0 +1,53 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+group = 'dev.anya.restartstudio.panel'
+version = '1.0.0'
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+repositories { mavenCentral() }
+def candidate = file('../build/libs/Server-Restart-Studio-1.21.1-neoforge-0.1.0-beta.3.jar')
+def role = providers.gradleProperty('panelRole').getOrElse('client')
+layout.buildDirectory = file('../build/panel-driver-' + role)
+sourceSets {
+    main { java.setSrcDirs([]); resources.setSrcDirs([]) }
+    panel { java.srcDirs = ['../src/panel/java']; resources.srcDirs = ['../src/panel/resources'] }
+}
+dependencies { panelImplementation files(candidate) }
+neoForge {
+    version = '21.1.249'
+    addModdingDependenciesTo(sourceSets.panel)
+    mods { restartstudio_panel { sourceSet sourceSets.panel } }
+    runs {
+        panelServer {
+            server()
+            programArgument '--nogui'
+            sourceSet = sourceSets.panel
+            loadedMods = [mods.restartstudio_panel]
+            gameDirectory = file('../run-panel-server')
+            systemProperty 'restartstudio.panel', 'true'
+            systemProperty 'restartstudio.panelExchange', file('../build/panel-exchange').absolutePath
+            systemProperty 'restartstudio.expectedJar', candidate.absolutePath
+            systemProperty 'restartstudio.expectedSha', providers.gradleProperty('candidateSha').getOrElse('')
+            systemProperty 'user.timezone', 'UTC'
+            jvmArgument '-Xmx2G'
+        }
+        panelClient {
+            client()
+            sourceSet = sourceSets.panel
+            loadedMods = [mods.restartstudio_panel]
+            gameDirectory = file('../run-panel-client')
+            systemProperty 'restartstudio.panel', 'true'
+            systemProperty 'restartstudio.panelExchange', file('../build/panel-exchange').absolutePath
+            systemProperty 'restartstudio.expectedJar', candidate.absolutePath
+            systemProperty 'restartstudio.expectedSha', providers.gradleProperty('candidateSha').getOrElse('')
+            systemProperty 'user.timezone', 'UTC'
+            programArguments.addAll '--username', 'StudioOperator', '--width', '1280', '--height', '720'
+            jvmArgument '-Xmx2G'
+        }
+    }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 21 }
+tasks.matching { it.name in ['compilePanelJava', 'runPanelServer', 'runPanelClient'] }.configureEach {
+    doFirst { if (System.getenv('GITHUB_ACTIONS') != 'true') throw new GradleException('Hosted-only verification.') }
+}

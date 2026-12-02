@@ -5,7 +5,6 @@ import dev.anya.restartstudio.net.StudioNetwork;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
@@ -20,7 +19,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /** A paged native form, so even a small GUI scale never clips schedule controls. */
-public final class ScheduleEditScreen extends Screen {
+public final class ScheduleEditScreen extends StudioPanelScreen {
     private record FieldSpec(String key, String name, String help, int max) { }
     private record Label(int y, String text) { }
     private final StudioScreen previous;
@@ -54,14 +53,15 @@ public final class ScheduleEditScreen extends Screen {
     }
 
     @Override protected void init() {
+        layoutPanel(420, 288);
         labels.clear();
-        addRenderableWidget(new SilentButton(8, 30, Math.min(142, (width - 24) / 2), "Type: " + schedule.kind, () -> {
+        addRenderableWidget(new SilentButton(panelLeft + 8, panelTop + 30, Math.min(142, (panelWidth - 24) / 2), "Type: " + schedule.kind, () -> {
             ScheduleSpec.Kind[] kinds = ScheduleSpec.Kind.values();
             schedule.kind = kinds[(schedule.kind.ordinal() + 1) % kinds.length];
             page = 0;
             rebuildWidgets();
         }));
-        addRenderableWidget(new SilentButton(width - 132, 30, 124, schedule.enabled ? "Schedule enabled" : "Schedule disabled", () -> {
+        addRenderableWidget(new SilentButton(panelLeft + panelWidth - 132, panelTop + 30, 124, schedule.enabled ? "Schedule enabled" : "Schedule disabled", () -> {
             schedule.enabled = !schedule.enabled;
             rebuildWidgets();
         }));
@@ -73,28 +73,28 @@ public final class ScheduleEditScreen extends Screen {
         if (schedule.kind == ScheduleSpec.Kind.WEEKLY)
             specs.add(new FieldSpec("days", "Days: Mon=1 ... Sun=7", "Comma-separated weekdays. For example 1, 3, 5 means Monday, Wednesday and Friday.", 30));
         specs.add(new FieldSpec("reason", "Reason", "Inserted literally in {reason}; never executed as a command.", 160));
-        int capacity = Math.max(1, (height - 143) / 42);
+        int capacity = Math.max(1, (panelHeight - 143) / 42);
         pages = Math.max(1, (specs.size() + capacity - 1) / capacity);
         page = Math.max(0, Math.min(page, pages - 1));
         for (int i = page * capacity, row = 0; i < Math.min(specs.size(), (page + 1) * capacity); i++, row++) {
             FieldSpec spec = specs.get(i);
             int y = 62 + row * 42;
             labels.add(new Label(y, spec.name()));
-            EditBox box = new EditBox(font, 8, y + 13, width - 16, 19, Component.literal(spec.name()));
+            EditBox box = new EditBox(font, panelLeft + 8, panelTop + y + 13, panelWidth - 16, 19, Component.literal(spec.name()));
             box.setMaxLength(spec.max());
             box.setValue(values.get(spec.key()) == null ? "" : values.get(spec.key()));
             box.setResponder(value -> values.put(spec.key(), value));
             box.setTooltip(Tooltip.create(Component.literal(spec.help())));
             addRenderableWidget(box);
         }
-        SilentButton left = new SilentButton(8, height - 80, 30, "<", () -> { page--; rebuildWidgets(); });
+        SilentButton left = new SilentButton(panelLeft + 8, panelTop + panelHeight - 80, 30, "<", () -> { page--; rebuildWidgets(); });
         left.active = page > 0;
         addRenderableWidget(left);
-        SilentButton right = new SilentButton(90, height - 80, 30, ">", () -> { page++; rebuildWidgets(); });
+        SilentButton right = new SilentButton(panelLeft + 90, panelTop + panelHeight - 80, 30, ">", () -> { page++; rebuildWidgets(); });
         right.active = page + 1 < pages;
         addRenderableWidget(right);
-        addRenderableWidget(new SilentButton(8, height - 26, 126, "Keep in draft", this::apply));
-        addRenderableWidget(new SilentButton(width - 100, height - 26, 92, "Cancel edit", this::onClose));
+        addRenderableWidget(new SilentButton(panelLeft + 8, panelTop + panelHeight - 26, 126, "Keep in draft", this::apply));
+        addRenderableWidget(new SilentButton(panelLeft + panelWidth - 100, panelTop + panelHeight - 26, 92, "Cancel edit", this::onClose));
     }
 
     private void apply() {
@@ -120,17 +120,14 @@ public final class ScheduleEditScreen extends Screen {
     }
 
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(0, 0, width, height, 0xFF111625);
-        graphics.fill(0, 0, width, 54, 0xFF1B2236);
-        graphics.drawString(font, title, 9, 10, 0xFFE0C8FF, false);
-        for (Label label : labels) graphics.drawString(font, label.text(), 10, label.y(), 0xFFD5DCEC, false);
-        graphics.drawString(font, (page + 1) + " / " + pages, 46, height - 74, 0xFFB7C4D7, false);
-        List<net.minecraft.util.FormattedCharSequence> lines = font.split(Component.literal(feedback), width - 18);
-        for (int i = 0; i < Math.min(2, lines.size()); i++) graphics.drawString(font, lines.get(i), 9, height - 53 + i * 10, error ? 0xFFFFB5BB : 0xFFB7C4D7, false);
+        paintPanel(graphics, 54, 60);
+        panelText(graphics, title.getString(), 9, 10, 0xFFE0C8FF);
+        for (Label label : labels) backedLabel(graphics, label.text(), 10, label.y(), 0xFFD5DCEC);
+        backedLabel(graphics, (page + 1) + " / " + pages, 46, panelHeight - 74, 0xFFB7C4D7);
+        List<net.minecraft.util.FormattedCharSequence> lines = font.split(Component.literal(feedback), panelWidth - 18);
+        for (int i = 0; i < Math.min(2, lines.size()); i++) graphics.drawString(font, lines.get(i), panelLeft + 9, panelTop + panelHeight - 53 + i * 10, error ? 0xFFFFB5BB : 0xFFB7C4D7, false);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
-    @Override public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) { }
-    @Override public boolean isPauseScreen() { return false; }
     @Override public void onClose() { minecraft.setScreen(previous); }
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
         if (key == GLFW.GLFW_KEY_PAGE_DOWN && page + 1 < pages) { page++; rebuildWidgets(); return true; }
@@ -138,7 +135,7 @@ public final class ScheduleEditScreen extends Screen {
         return super.keyPressed(key, scan, modifiers);
     }
     @Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        if (y > 55 && y < height - 60 && dy != 0) {
+        if (inPanelContent(x, y, 55, panelHeight - 60) && dy != 0) {
             int next = Math.max(0, Math.min(pages - 1, page + (dy < 0 ? 1 : -1)));
             if (next != page) { page = next; rebuildWidgets(); return true; }
         }
