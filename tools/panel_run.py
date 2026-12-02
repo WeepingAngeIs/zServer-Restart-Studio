@@ -127,7 +127,8 @@ def main():
     def start(role):
         command = ['gradle', '-p', 'panel-verification', '--no-daemon', '--project-cache-dir',
                    str(ROOT / f'build/panel-gradle-cache-{role}'), 'runPanelServer' if role == 'server' else 'runPanelClient',
-                   f'-PpanelRole={role}', f'-PcandidateSha={sha}']
+                   f'-PpanelRole={role}', f'-PcandidateSha={sha}',
+                   f'-PcandidateBuildCommit={candidate["commit"]}', f'-PcandidateBuildRun={candidate["runId"]}']
         if role == 'client':
             command = ['xvfb-run', '-a', '-s', '-screen 0 1600x1000x24'] + command
         log = (OUT / f'{role}.log').open('w'); logs.append(log)

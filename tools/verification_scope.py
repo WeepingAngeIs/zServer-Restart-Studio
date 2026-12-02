@@ -8,10 +8,12 @@ import subprocess
 event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
 focused = False
 panel = False
+package_panel = False
 paths = []
 if os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch':
     focused = event.get('inputs', {}).get('suite') == 'ui'
     panel = event.get('inputs', {}).get('suite') == 'panel'
+    package_panel = panel
 else:
     before = event.get('before', '')
     after = os.environ['GITHUB_SHA']
@@ -31,6 +33,7 @@ else:
             patch = subprocess.check_output(['git', 'diff', '--unified=0', before, after, '--', 'gradle.properties'], text=True)
             panel = all(line[1:].startswith('mod_version=') for line in patch.splitlines()
                         if line[:1] in ('+', '-') and not line.startswith(('+++', '---')))
+        package_panel = panel and any(p.startswith('src/main/') or p == 'gradle.properties' for p in paths)
         allowed = lambda p: p in {
             'src/main/java/dev/anya/restartstudio/client/StudioScreen.java',
             'src/main/java/dev/anya/restartstudio/server/StudioService.java',
@@ -56,5 +59,6 @@ else:
 with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
     output.write(f'focused={str(focused).lower()}\n')
     output.write(f'panel={str(panel).lower()}\n')
-print(json.dumps({'focusedUiSuite': focused, 'panelSuite': panel, 'changedPaths': paths,
+    output.write(f'package_panel={str(package_panel).lower()}\n')
+print(json.dumps({'focusedUiSuite': focused, 'panelSuite': panel, 'packagePanel': package_panel, 'changedPaths': paths,
                   'reason': 'Bounded UI/version/harness changes use focused evidence; other changes retain the full suite. Panel suite also proves all non-panel classes byte-identical to beta.2.'}, indent=2))

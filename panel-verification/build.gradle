@@ -29,6 +29,8 @@ neoForge {
             systemProperty 'restartstudio.panelExchange', file('../build/panel-exchange').absolutePath
             systemProperty 'restartstudio.expectedJar', candidate.absolutePath
             systemProperty 'restartstudio.expectedSha', providers.gradleProperty('candidateSha').getOrElse('')
+            systemProperty 'restartstudio.buildCommit', providers.gradleProperty('candidateBuildCommit').getOrElse('')
+            systemProperty 'restartstudio.buildRun', providers.gradleProperty('candidateBuildRun').getOrElse('')
             systemProperty 'user.timezone', 'UTC'
             jvmArgument '-Xmx2G'
         }
@@ -41,6 +43,8 @@ neoForge {
             systemProperty 'restartstudio.panelExchange', file('../build/panel-exchange').absolutePath
             systemProperty 'restartstudio.expectedJar', candidate.absolutePath
             systemProperty 'restartstudio.expectedSha', providers.gradleProperty('candidateSha').getOrElse('')
+            systemProperty 'restartstudio.buildCommit', providers.gradleProperty('candidateBuildCommit').getOrElse('')
+            systemProperty 'restartstudio.buildRun', providers.gradleProperty('candidateBuildRun').getOrElse('')
             systemProperty 'user.timezone', 'UTC'
             programArguments.addAll '--username', 'StudioOperator', '--width', '1280', '--height', '720'
             jvmArgument '-Xmx2G'

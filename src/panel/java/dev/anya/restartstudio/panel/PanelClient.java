@@ -96,6 +96,7 @@ public final class PanelClient {
             try (NativeImage pixels = Screenshot.takeScreenshot(mc().getMainRenderTarget())) {
                 pixels.writeToFile(path); // The unmodified original is saved before read-only analysis.
                 shot.put("sha256", PanelSupport.hash(path));
+                SHOTS.add(shot); // Preserve provenance even when a read-only assertion fails.
                 if (captureBaseline) {
                     baselineName = captureName; shot.put("worldBaseline", true);
                 } else if (productScreen()) {
@@ -104,7 +105,7 @@ public final class PanelClient {
                     if (captureBody) shot.put("behindPanel", PanelVisual.behindPanel(pixels, output().resolve(baselineName), layout));
                 }
             }
-            SHOTS.add(shot); captureName = null; write("RUNNING", null);
+            captureName = null; write("RUNNING", null);
         } catch (Throwable failure) { fail(failure); }
     }
     private static boolean productScreen() {
@@ -130,7 +131,10 @@ public final class PanelClient {
         for (String command : List.of("tp @s 0.5 -60 -12.5 0 -5", "gamerule doDaylightCycle false", "time set noon", "weather clear")) {
             add("native scene setup: " + command, () -> connected() && mc().screen == null && settled(), () -> command(command));
         }
-        add("normal original world baseline", () -> connected() && mc().screen == null && ticks >= 120 && captureName == null, () -> {
+        // Vanilla world brightness/vignette adaptation continues after the scene
+        // is loaded. Let it converge before comparing menu pixels; do not disable
+        // any menu blur or dim setting to make the product check pass.
+        add("normal original world baseline", () -> connected() && mc().screen == null && ticks >= 600 && captureName == null, () -> {
             require(mc().player.hasPermissions(4), "Fixture operator required for native stop.");
             startedWorldTick = mc().level.getGameTime(); capture("normal-00-world.png", "Original connected vanilla scene with Studio closed, before normal-size comparisons.", true, false);
         });

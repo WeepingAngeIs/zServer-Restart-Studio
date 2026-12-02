@@ -32,7 +32,8 @@ preview and discard card. It exercises native return, keep-editing and discard.
 
 Original menu-closed captures provide the world baseline. Read-only pixel checks
 compare the visible world flanks and the translucent panel body; the fixture
-leaves menu blur set to a nonzero value. Geometry checks reject clipped or
+leaves menu blur set to a nonzero value. The fixture waits for vanilla world
+brightness/vignette adaptation before capturing that baseline. Geometry checks reject clipped or
 overlapping controls and text. The dedicated observer confirms that world ticks
 continue, preview emits no announcement, and approved state bytes stay identical
 through visual navigation. Normal native fixture stop must exit both processes
@@ -43,6 +44,14 @@ original PNGs, per-capture scenario/run/JAR/hash metadata, logs, read-only resul
 package equivalence proof and an index. Server and package checks are headless
 and have no screenshot. No worlds, player files, secrets or imported assets are
 uploaded. The exact packaged candidate is a separate test-JAR artifact.
+
+Driver-only corrections reuse the already packaged beta.3 bytes from build run
+46935547556 (`7c72c4ad4ed4b8bd55db1a44663f3c8606c230e0`, SHA-256
+`70384c25a2baf63583829d32af7077fba825fadd42b54f7d5e66fa2f3cfbf6e6`).
+The manifest distinguishes that build identity from the actual verification
+commit/run. Run 46935547556 built successfully and passed non-panel byte
+equivalence, then its visual assertion rejected an unsettled world baseline;
+it is not a completed visual pass.
 
 Prior green beta.2 UI, offline/timezone/reload and deferral-limit evidence remains
 identified by its original candidate and run. It is not repeated or relabeled as

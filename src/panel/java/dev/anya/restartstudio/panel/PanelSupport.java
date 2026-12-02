@@ -39,6 +39,8 @@ public final class PanelSupport {
         result.put("loadedPath", loaded.toString()); result.put("expectedPath", expected.toString());
         result.put("bytes", Files.size(loaded)); result.put("commit", System.getenv("GITHUB_SHA"));
         result.put("runId", System.getenv("GITHUB_RUN_ID"));
+        result.put("candidateBuildCommit", System.getProperty("restartstudio.buildCommit"));
+        result.put("candidateBuildRun", System.getProperty("restartstudio.buildRun"));
         String minecraft = ModList.get().getMods().stream().filter(m -> m.getModId().equals("minecraft")).findFirst().orElseThrow().getVersion().toString();
         String neoforge = ModList.get().getMods().stream().filter(m -> m.getModId().equals("neoforge")).findFirst().orElseThrow().getVersion().toString();
         require(minecraft.equals("1.21.1") && neoforge.equals("21.1.249") && Runtime.version().feature() == 21, "Wrong runtime.");

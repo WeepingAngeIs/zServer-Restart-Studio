@@ -41,6 +41,7 @@ jobs:
     outputs:
       focused: ${{ steps.scope.outputs.focused }}
       panel: ${{ steps.scope.outputs.panel }}
+      package_panel: ${{ steps.scope.outputs.package_panel }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -149,6 +150,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -165,9 +168,21 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: panel-inputs/prior-artifact
       - name: Package beta.3 and compare non-panel production classes
+        if: needs.scope.outputs.package_panel == 'true'
         run: |
           gradle --no-daemon jar
           python3 tools/panel_candidate.py
+      - name: Reuse exact already built beta.3 for driver-only correction
+        if: needs.scope.outputs.package_panel != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: Server-Restart-Studio-panel-test-jar-7c72c4ad4ed4b8bd55db1a44663f3c8606c230e0
+          run-id: 46935547556
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: panel-inputs/current-artifact
+      - name: Verify reused candidate identity
+        if: needs.scope.outputs.package_panel != 'true'
+        run: python3 tools/panel_candidate.py --reuse
       - name: Compile only the connected panel driver
         run: gradle -p panel-verification --no-daemon panelClasses
       - name: Disposable rendered client dependencies
