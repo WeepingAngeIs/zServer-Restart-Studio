@@ -298,9 +298,22 @@ public final class UiClient {
     }
     private static List<String> overlays() {
         List<String> result = new ArrayList<>();
-        for (String name : List.of("title", "subtitle", "overlayMessage")) {
-            Object value = readField(mc().gui, name); result.add(value instanceof Component c ? c.getString() : String.valueOf(value));
+        List<String> fields = new ArrayList<>();
+        for (Class<?> owner = mc().gui.getClass(); owner != null; owner = owner.getSuperclass()) {
+            for (var field : owner.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(field.getModifiers()) || !Component.class.isAssignableFrom(field.getType())) continue;
+                try {
+                    field.setAccessible(true);
+                    Object value = field.get(mc().gui);
+                    String name = owner.getSimpleName() + "." + field.getName();
+                    fields.add(name);
+                    result.add(name + "=" + (value instanceof Component c ? c.getString() : String.valueOf(value)));
+                } catch (ReflectiveOperationException e) { throw new IllegalStateException("Cannot observe GUI component " + field.getName(), e); }
+            }
         }
+        require(fields.size() >= 3, "Expected title, subtitle and action-bar component observations.");
+        fields.sort(String::compareTo); result.sort(String::compareTo);
+        REPORT.put("observedOverlayFields", fields);
         return result;
     }
     private static void command(String value) {
