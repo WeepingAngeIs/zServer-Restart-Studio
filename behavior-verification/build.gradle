@@ -1,0 +1,51 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+group = 'dev.anya.restartstudio.behavior'
+version = '1.0.0'
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+repositories { mavenCentral() }
+def candidate = file('../behavior-inputs/Server-Restart-Studio-1.21.1-neoforge-0.1.0-beta.3.jar')
+def role = providers.gradleProperty('behaviorRole').getOrElse('client')
+layout.buildDirectory = file('../build/behavior-driver-' + role)
+sourceSets {
+    main { java.setSrcDirs([]); resources.setSrcDirs([]) }
+    behavior { java.srcDirs = ['../src/behavior/java']; resources.srcDirs = ['../src/behavior/resources'] }
+}
+dependencies { behaviorImplementation files(candidate) }
+neoForge {
+    version = '21.1.249'
+    addModdingDependenciesTo(sourceSets.behavior)
+    mods { restartstudio_behavior { sourceSet sourceSets.behavior } }
+    runs {
+        behaviorServer {
+            server()
+            programArgument '--nogui'
+            sourceSet = sourceSets.behavior
+            loadedMods = [mods.restartstudio_behavior]
+            gameDirectory = file('../run-behavior-server')
+            systemProperty 'restartstudio.behavior', 'true'
+            systemProperty 'restartstudio.behaviorExchange', file('../build/behavior-exchange').absolutePath
+            systemProperty 'restartstudio.expectedJar', candidate.absolutePath
+            systemProperty 'user.timezone', 'UTC'
+            jvmArgument '-Xmx2G'
+        }
+        behaviorClient {
+            client()
+            sourceSet = sourceSets.behavior
+            loadedMods = [mods.restartstudio_behavior]
+            gameDirectory = file('../run-behavior-client')
+            systemProperty 'restartstudio.behavior', 'true'
+            systemProperty 'restartstudio.behaviorExchange', file('../build/behavior-exchange').absolutePath
+            systemProperty 'restartstudio.expectedJar', candidate.absolutePath
+            systemProperty 'user.timezone', 'UTC'
+            programArguments.addAll '--username', 'StudioOperator', '--width', '1280', '--height', '720'
+            jvmArgument '-Xmx2G'
+        }
+    }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 21 }
+tasks.matching { it.name in ['compileBehaviorJava', 'runBehaviorServer', 'runBehaviorClient'] }.configureEach {
+    doFirst { if (System.getenv('GITHUB_ACTIONS') != 'true') throw new GradleException('Hosted-only beta.3 scheduler behavior verification.') }
+}

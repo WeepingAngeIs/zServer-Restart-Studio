@@ -1,0 +1,70 @@
+name: Free hosted beta.3 native scheduler behavior
+on:
+  push:
+    branches: [codex/server-restart-studio]
+    paths:
+      - 'behavior-verification/**'
+      - 'src/behavior/**'
+      - 'tools/behavior_*.py'
+      - '.github/workflows/beta3-behavior.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: restart-studio-beta3-behavior-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  native-behavior:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/codex/server-restart-studio'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+          cache-read-only: true
+      - name: Retrieve exact packaged beta.3
+        uses: actions/download-artifact@v4
+        with:
+          name: Server-Restart-Studio-panel-test-jar-7c72c4ad4ed4b8bd55db1a44663f3c8606c230e0
+          run-id: 46935547556
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: behavior-inputs/prior-artifact
+      - name: Verify unchanged packaged candidate and source identity
+        run: python3 tools/behavior_inputs.py
+      - name: Reuse passing panel and private-preview evidence without rerunning
+        uses: actions/download-artifact@v4
+        with:
+          name: Server-Restart-Studio-panel-evidence-b1b9656b91a155523c8570e4820c697108e89542
+          run-id: 46938882963
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: behavior-inputs/prior-panel-evidence
+      - name: Compile only the focused native behavior driver
+        run: gradle -p behavior-verification --no-daemon behaviorClasses
+      - name: Existing disposable rendered client dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth libgl1-mesa-dri libglx-mesa0
+      - name: Native save to disk, defer and cancel on exact beta.3
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+        run: python3 tools/behavior_run.py
+      - name: Consolidate original captures and exact run scopes
+        if: always()
+        run: python3 tools/behavior_evidence.py
+      - name: Original beta.3 behavior evidence and reused panel originals
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Server-Restart-Studio-beta3-behavior-${{ github.sha }}
+          path: build/behavior-evidence/
+          if-no-files-found: warn
