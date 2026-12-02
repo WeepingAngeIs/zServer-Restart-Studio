@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+[[mods]]
+modId="restartstudio_edges"
+version="1.0.0"
+displayName="Disposable offline scheduler edge observer"
+description='''Hosted native operator workflow and read-only restart observer. No product replacement or host supervision.'''
+[[dependencies.restartstudio_edges]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.249]"
+ordering="NONE"
+side="BOTH"
+[[dependencies.restartstudio_edges]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
+[[dependencies.restartstudio_edges]]
+modId="serverrestartstudio"
+type="required"
+versionRange="[0.1.0-beta.2]"
+ordering="AFTER"
+side="BOTH"

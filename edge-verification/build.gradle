@@ -1,0 +1,55 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+group = 'dev.anya.restartstudio.edges'
+version = '1.0.0'
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+repositories { mavenCentral() }
+def candidate = file('../edge-inputs/Server-Restart-Studio-1.21.1-neoforge-0.1.0-beta.2.jar')
+def role = providers.gradleProperty('edgeRole').getOrElse('client')
+def phase = providers.gradleProperty('edgePhase').getOrElse('initial')
+def serverZone = phase == 'initial' ? 'Pacific/Honolulu' : 'Pacific/Auckland'
+layout.buildDirectory = file('../build/edge-driver-' + role)
+sourceSets {
+    main { java.setSrcDirs([]); resources.setSrcDirs([]) }
+    edge { java.srcDirs = ['../src/edge/java']; resources.srcDirs = ['../src/edge/resources'] }
+}
+dependencies { edgeImplementation files(candidate) }
+neoForge {
+    version = '21.1.249'
+    addModdingDependenciesTo(sourceSets.edge)
+    mods { restartstudio_edges { sourceSet sourceSets.edge } }
+    runs {
+        edgeServer {
+            server()
+            programArgument '--nogui'
+            sourceSet = sourceSets.edge
+            loadedMods = [mods.restartstudio_edges]
+            gameDirectory = file('../run-edge-server')
+            systemProperty 'restartstudio.edges', 'true'
+            systemProperty 'restartstudio.edgePhase', phase
+            systemProperty 'restartstudio.edgeExchange', file('../build/edge-exchange').absolutePath
+            systemProperty 'restartstudio.expectedJar', candidate.absolutePath
+            systemProperty 'user.timezone', serverZone
+            jvmArgument '-Xmx2G'
+        }
+        edgeClient {
+            client()
+            sourceSet = sourceSets.edge
+            loadedMods = [mods.restartstudio_edges]
+            gameDirectory = file('../run-edge-client')
+            systemProperty 'restartstudio.edges', 'true'
+            systemProperty 'restartstudio.edgePhase', phase
+            systemProperty 'restartstudio.edgeExchange', file('../build/edge-exchange').absolutePath
+            systemProperty 'restartstudio.expectedJar', candidate.absolutePath
+            systemProperty 'user.timezone', 'UTC'
+            programArguments.addAll '--username', 'StudioOperator', '--width', '1280', '--height', '720'
+            jvmArgument '-Xmx2G'
+        }
+    }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 21 }
+tasks.matching { it.name in ['compileEdgeJava', 'runEdgeServer', 'runEdgeClient'] }.configureEach {
+    doFirst { if (System.getenv('GITHUB_ACTIONS') != 'true') throw new GradleException('Hosted-only edge verification.') }
+}
