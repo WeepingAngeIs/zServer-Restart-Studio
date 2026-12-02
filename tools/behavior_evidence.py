@@ -51,6 +51,16 @@ def main():
                 or previous.get('captureCount') != 28):
             errors.append('Prior panel evidence is not the exact expected green beta.3 artifact.')
         else:
+            # Preserve the earlier reports as well as the original images exactly.
+            sums = prior / 'SHA256SUMS.txt'
+            if not sums.is_file():
+                errors.append('Prior green evidence has no complete hash index.')
+            else:
+                for line in sums.read_text().splitlines():
+                    expected, name = line.split('  ', 1)
+                    item = Path(name)
+                    if item.is_absolute() or '..' in item.parts or not (prior / item).is_file() or digest(prior / item) != expected:
+                        errors.append(f'Prior evidence hash index differs: {name}')
             prefix = Path('reused') / f'panels-{PRIOR_RUN}'
             shutil.copytree(prior, OUT / prefix, dirs_exist_ok=True)
             for shot in previous['originalCaptures']:
