@@ -1,0 +1,30 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="restartstudio_compat"
+version="0.1.0-compat"
+displayName="Disposable native Studio compatibility observer"
+description='''New hosted compatibility driver for the exact frozen production JAR. No scheduler mutations, production replacement, or publication.'''
+
+[[dependencies.restartstudio_compat]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.249,21.2)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.restartstudio_compat]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.restartstudio_compat]]
+modId="serverrestartstudio"
+type="required"
+versionRange="[0.1.0-beta.1]"
+ordering="AFTER"
+side="BOTH"

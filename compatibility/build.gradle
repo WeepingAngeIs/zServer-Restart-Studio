@@ -1,0 +1,74 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+
+// Independent test project: neither compiles nor packages the production sources.
+group = 'dev.anya.restartstudio.compat'
+version = '1.0.0'
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+repositories { mavenCentral() }
+layout.buildDirectory = file('../build/compat-driver')
+
+def exactJar = file('../compat-inputs/Server-Restart-Studio-1.21.1-neoforge-0.1.0-beta.1.jar')
+def exactServerStopper = file('../compat-inputs/serverstopper-1.0.5.jar')
+def phase = providers.gradleProperty('compatPhase').getOrElse('initial')
+def coexistence = providers.gradleProperty('coexistence').getOrElse('false').toBoolean()
+def prepareCoexistence = providers.gradleProperty('prepareCoexistence').getOrElse('false')
+
+sourceSets {
+    main { java.setSrcDirs([]); resources.setSrcDirs([]) }
+    compat {
+        java.srcDirs = ['../src/compat/java']
+        resources.srcDirs = ['../src/compat/resources']
+    }
+}
+dependencies {
+    // File dependencies preserve the exact previously built bytes, without rebuilding.
+    compatImplementation files(exactJar)
+    if (coexistence) compatRuntimeOnly files(exactServerStopper)
+}
+neoForge {
+    version = '21.1.249'
+    addModdingDependenciesTo(sourceSets.compat)
+    mods { restartstudio_compat { sourceSet sourceSets.compat } }
+    runs {
+        compatServer {
+            server()
+            programArgument '--nogui'
+            sourceSet = sourceSets.compat
+            loadedMods = [mods.restartstudio_compat]
+            gameDirectory = file('../run-compat-server')
+            systemProperty 'restartstudio.compat', 'true'
+            systemProperty 'restartstudio.compatPhase', phase
+            systemProperty 'restartstudio.compatExchange', file('../build/compat-exchange').absolutePath
+            systemProperty 'restartstudio.compatPrepareCoexistence', prepareCoexistence
+            systemProperty 'restartstudio.expectedJar', exactJar.absolutePath
+            systemProperty 'restartstudio.expectedServerStopper', exactServerStopper.absolutePath
+            systemProperty 'user.timezone', 'UTC'
+            jvmArgument '-Xmx2G'
+        }
+        compatClient {
+            client()
+            sourceSet = sourceSets.compat
+            loadedMods = [mods.restartstudio_compat]
+            gameDirectory = file('../run-compat-client')
+            systemProperty 'restartstudio.compat', 'true'
+            systemProperty 'restartstudio.compatPhase', phase
+            systemProperty 'restartstudio.compatExchange', file('../build/compat-exchange').absolutePath
+            systemProperty 'restartstudio.compatPrepareCoexistence', prepareCoexistence
+            systemProperty 'restartstudio.expectedJar', exactJar.absolutePath
+            systemProperty 'user.timezone', 'UTC'
+            programArguments.addAll '--username', 'StudioOperator', '--width', '1280', '--height', '720'
+            jvmArgument '-Xmx2G'
+        }
+    }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 21 }
+tasks.matching { it.name in ['compileCompatJava', 'runCompatServer', 'runCompatClient'] }.configureEach {
+    doFirst {
+        if (System.getenv('GITHUB_ACTIONS') != 'true') {
+            throw new GradleException('Compatibility compilation/game execution is hosted-only.')
+        }
+    }
+}

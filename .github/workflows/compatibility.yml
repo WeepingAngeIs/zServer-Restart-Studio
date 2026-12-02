@@ -1,0 +1,62 @@
+name: Free hosted current-JAR compatibility gates
+on:
+  push:
+    branches: [codex/server-restart-studio]
+    paths:
+      - 'compatibility/**'
+      - 'src/compat/**'
+      - 'tools/compat_*.py'
+      - '.github/workflows/compatibility.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: restart-studio-open-gates-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  compatibility:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/codex/server-restart-studio'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+          # Third-party test-only bytes must not be uploaded in a Gradle cache.
+          cache-read-only: true
+      - name: Retrieve the unchanged green production artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Server-Restart-Studio-test-jar-5cc28b4fb07372bc7cfdee0e5b83d88a028e841c
+          run-id: 46524178529
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: compat-inputs/prior-artifact
+      - name: Verify the frozen JAR and obtain exact permitted ServerStopper
+        run: python3 tools/compat_inputs.py
+      - name: Compile only the new test driver
+        run: gradle -p compatibility --no-daemon compatClasses
+      - name: Disposable rendered client dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth libgl1-mesa-dri libglx-mesa0
+      - name: Native operator persistence and actual ServerStopper gates
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+        run: python3 tools/compat_run.py
+      - name: Index original captures and exact scope
+        if: always()
+        run: python3 tools/compat_evidence.py
+      - name: Consolidated compatibility evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Server-Restart-Studio-open-gates-${{ github.sha }}
+          path: build/compat-evidence/
+          if-no-files-found: warn

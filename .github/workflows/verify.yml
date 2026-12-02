@@ -2,6 +2,18 @@ name: Free hosted build and game verification
 on:
   push:
     branches: [codex/server-restart-studio]
+    paths:
+      - 'src/main/**'
+      - 'src/test/**'
+      - 'src/smoke/**'
+      - 'src/bare/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
+      - 'tools/run_hosted.py'
+      - 'tools/prepare_smoke.py'
+      - 'tools/evidence_index.py'
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
