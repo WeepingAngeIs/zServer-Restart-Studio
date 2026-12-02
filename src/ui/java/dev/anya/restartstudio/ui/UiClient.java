@@ -33,6 +33,7 @@ import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundSource;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -46,7 +47,7 @@ import org.lwjgl.glfw.GLFW;
 public final class UiClient {
     private record Step(String name, BooleanSupplier ready, Runnable action) { }
     private static final List<Step> STEPS = new ArrayList<>();
-    private static final List<Map<String, Object>> CHECKS = new ArrayList<>(), SHOTS = new ArrayList<>(), INPUTS = new ArrayList<>(), PAYLOADS = new ArrayList<>();
+    private static final List<Map<String, Object>> CHECKS = new ArrayList<>(), SHOTS = new ArrayList<>(), INPUTS = new ArrayList<>(), PAYLOADS = new ArrayList<>(), SOUNDS = new ArrayList<>();
     private static final Map<String, Object> REPORT = new LinkedHashMap<>();
     private static String role, captureName, captureScope, draftBefore, approvedJson;
     private static int step, ticks, previews, announcements, snapshots, beforeSnapshots, beforePreviews, sounds;
@@ -66,7 +67,23 @@ public final class UiClient {
         try { UiSupport.write(UiSupport.exchange().resolve(name), value); }
         catch (Exception e) { throw new IllegalStateException(e); }
     }
-    @SubscribeEvent public static void sound(PlaySoundEvent event) { if (previewWindow) sounds++; }
+    @SubscribeEvent public static void sound(PlaySoundEvent event) {
+        if (!previewWindow) return;
+        var sound = event.getSound();
+        List<String> callers = StackWalker.getInstance().walk(frames -> frames.map(StackWalker.StackFrame::getClassName).distinct().toList());
+        // Minecraft requests its background music even when that category is
+        // already muted in options.txt. Record it, without attributing it to UI.
+        // Every Studio-origin or otherwise unaccounted-for request still fails.
+        boolean mutedBackgroundMusic = sound != null && sound.getSource() == SoundSource.MUSIC
+                && mc().options.getSoundSourceVolume(SoundSource.MUSIC) == 0.0F
+                && callers.contains("net.minecraft.client.sounds.MusicManager")
+                && callers.stream().noneMatch(name -> name.startsWith("dev.anya.restartstudio.client."));
+        SOUNDS.add(Map.of("utc", Instant.now().toString(), "location", sound == null ? "null" : sound.getLocation().toString(),
+                "source", sound == null ? "null" : sound.getSource().name(), "callers", callers,
+                "configuredMusicVolume", mc().options.getSoundSourceVolume(SoundSource.MUSIC),
+                "excludedAsAlreadyMutedBackgroundMusic", mutedBackgroundMusic));
+        if (!mutedBackgroundMusic) sounds++;
+    }
     @SubscribeEvent public static void beforeFrame(RenderFrameEvent.Pre event) {
         if (initialized && !finished) SystemToast.forceHide(mc().getToasts(), SystemToast.SystemToastId.UNSECURE_SERVER_WARNING);
     }
@@ -105,6 +122,8 @@ public final class UiClient {
         require(List.of("operator", "witness").contains(role), "Unknown role.");
         REPORT.put("role", role); REPORT.put("loadedArtifact", UiSupport.artifact());
         REPORT.put("checks", CHECKS); REPORT.put("screenshots", SHOTS); REPORT.put("nativeInputs", INPUTS); REPORT.put("previewPayloads", PAYLOADS);
+        REPORT.put("observedSoundRequests", SOUNDS);
+        REPORT.put("soundObservationScope", "Every request is recorded. Only already-muted MUSIC from Minecraft MusicManager with no Studio client caller is excluded; Studio-origin and unattributed requests fail.");
         REPORT.put("inputMethod", "Native ChatScreen + Enter; screen mouse clicks; field keyboard events. No direct Studio requests or engine mutations.");
         REPORT.put("captureMethod", "Original Minecraft framebuffer PNG after three rendered frames; no image editing or demo substitution.");
         REPORT.put("scope", "Focused candidate UI: save wording, preview schedule selection and privacy. No emoji dependency or host supervision in this fixture.");
@@ -180,11 +199,11 @@ public final class UiClient {
         add("finish isolated preview interval", UiClient::settled, () -> {
             require(previews == 6 && announcements == 0, "Unexpected delivery counts.");
             assertPrivate(); previewWindow = false;
-            signal("preview-end.json", Map.of("previews", previews, "soundRequests", sounds, "finishedUtc", Instant.now().toString()));
+            signal("preview-end.json", Map.of("previews", previews, "unexpectedSoundRequests", sounds, "finishedUtc", Instant.now().toString()));
         });
         add("confirm independent privacy checks", () -> settled() && exists("preview-server-pass.json") && exists("preview-witness-pass.json"), () -> {
-            check("private-native-preview", "Six previews used selected schedule/countdown data, preserved draft state on return, and left live chat/overlays/sound unchanged; separate witness and server checkpoints passed.");
-            REPORT.put("previewIsolationSoundRequests", sounds);
+            check("private-native-preview", "Six previews used selected schedule/countdown data, preserved draft state on return, and left live chat/overlays unchanged with zero Studio-origin or unattributed sound requests; separate witness and server checkpoints passed.");
+            REPORT.put("previewIsolationUnexpectedSoundRequests", sounds);
             mc().options.guiScale().set(2); mc().resizeDisplay(); click("Refresh");
         });
         add("confirm draft discard through native dialog", () -> settled() && buttonExists("Discard draft"), () -> { beforeSnapshots = snapshots; click("Discard draft"); });
@@ -234,8 +253,8 @@ public final class UiClient {
             assertPrivate();
             if (exists("preview-end.json")) {
                 previewWindow = false; witnessPassed = true;
-                check("second-client-preview-isolation", "Real non-operator client received zero previews/announcements and unchanged live chat/overlays with zero sound requests throughout all six native operator previews.");
-                signal("preview-witness-pass.json", Map.of("status", "PASS", "previews", previews, "announcements", announcements, "soundRequests", sounds));
+                check("second-client-preview-isolation", "Real non-operator client received zero previews/announcements and unchanged live chat/overlays with zero Studio-origin or unattributed sound requests throughout all six native operator previews.");
+                signal("preview-witness-pass.json", Map.of("status", "PASS", "previews", previews, "announcements", announcements, "unexpectedSoundRequests", sounds));
                 capture("witness-01-private-preview-isolation.png", "Actual second non-operator client after the operator's six private previews; counters and unchanged-chat checks are in its report");
             }
         }
@@ -356,7 +375,8 @@ public final class UiClient {
     private static void check(String name, String detail) { CHECKS.add(Map.of("name", name, "status", "PASS", "detail", detail)); }
     private static void capture(String name, String scope) { require(captureName == null, "Capture pending."); captureName = name; captureScope = scope; captureAfter = frames + 3; }
     private static void write(String status, String detail) throws Exception {
-        REPORT.put("status", status); REPORT.put("detail", detail); REPORT.put("previews", previews); REPORT.put("announcements", announcements); REPORT.put("soundRequests", sounds);
+        REPORT.put("status", status); REPORT.put("detail", detail); REPORT.put("previews", previews); REPORT.put("announcements", announcements);
+        REPORT.put("soundRequests", SOUNDS.size()); REPORT.put("unexpectedSoundRequests", sounds); REPORT.put("excludedMutedMusicRequests", SOUNDS.size() - sounds);
         REPORT.put("updatedUtc", Instant.now().toString()); REPORT.put("currentStep", step < STEPS.size() ? STEPS.get(step).name() : "complete");
         UiSupport.write(output().resolve(role + ".json"), REPORT);
     }

@@ -53,6 +53,7 @@ def main():
                 'limits': ['No full Unyielding or private inputs.', 'No new emoji/dependency coexistence or restart test of beta.2; unchanged code retains separately identified baseline evidence.',
                            'No live/TEST/panel/PC access, host supervision, merge, release or product publication.',
                            'Operator level four permits native /stop; second actual client is a non-operator.',
+                           'Sound reports retain every request; only already-muted background MusicManager requests without Studio client callers are excluded from quietness assertions.',
                            'All captures are from this run, not a separate visual demo.']}
     (OUT / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     lines = ['# Server Restart Studio focused UI evidence', '', f'Result: **{status}**', f'Run: {url}', f'Tested commit: `{commit}`',
