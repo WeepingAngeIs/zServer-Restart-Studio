@@ -10,6 +10,10 @@ bytes subsequently passed connected panel runs
 and [46938882963](https://github.com/WeepingAngeIs/zServer-Restart-Studio/actions/runs/46938882963).
 Those passing visual/preview cases are reused, not rerun here.
 
+The focused job is routed through the existing `verify.yml` workflow. Changes
+limited to this driver and its routing select only that job; full, UI and panel
+jobs are skipped. The unused standalone trigger is removed.
+
 ## Narrow behavior gap
 
 A fresh dedicated fixture and real connected operator load the identical packaged

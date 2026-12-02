@@ -9,8 +9,10 @@ event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
 focused = False
 panel = False
 package_panel = False
+behavior = False
 paths = []
 if os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch':
+    behavior = event.get('inputs', {}).get('suite') == 'behavior'
     focused = event.get('inputs', {}).get('suite') == 'ui'
     panel = event.get('inputs', {}).get('suite') == 'panel'
     package_panel = panel
@@ -19,6 +21,11 @@ else:
     after = os.environ['GITHUB_SHA']
     if before and set(before) != {'0'}:
         paths = subprocess.check_output(['git', 'diff', '--name-only', before, after], text=True).splitlines()
+        behavior_allowed = lambda p: p in {
+            '.github/workflows/beta3-behavior.yml', '.github/workflows/verify.yml',
+            'tools/verification_scope.py', 'docs/hosted-beta3-behavior.md',
+        } or p.startswith(('src/behavior/', 'behavior-verification/', 'tools/behavior_'))
+        behavior = bool(paths) and all(behavior_allowed(p) for p in paths)
         panel_allowed = lambda p: p in {
             'src/main/java/dev/anya/restartstudio/client/StudioScreen.java',
             'src/main/java/dev/anya/restartstudio/client/StudioPanelScreen.java',
@@ -28,7 +35,7 @@ else:
             'gradle.properties', '.github/workflows/verify.yml', 'tools/verification_scope.py',
             'docs/translucent-panels.md',
         } or p.startswith(('src/panel/', 'panel-verification/', 'tools/panel_'))
-        panel = bool(paths) and all(panel_allowed(p) for p in paths)
+        panel = not behavior and bool(paths) and all(panel_allowed(p) for p in paths)
         if panel and 'gradle.properties' in paths:
             patch = subprocess.check_output(['git', 'diff', '--unified=0', before, after, '--', 'gradle.properties'], text=True)
             panel = all(line[1:].startswith('mod_version=') for line in patch.splitlines()
@@ -40,7 +47,7 @@ else:
             'gradle.properties', '.github/workflows/verify.yml', 'tools/verification_scope.py',
             'docs/ui-verification.md',
         } or p.startswith(('src/ui/', 'ui-verification/', 'tools/ui_'))
-        focused = not panel and bool(paths) and all(allowed(p) for p in paths)
+        focused = not behavior and not panel and bool(paths) and all(allowed(p) for p in paths)
         service = 'src/main/java/dev/anya/restartstudio/server/StudioService.java'
         if focused and service in paths:
             patch = subprocess.check_output(['git', 'diff', '--unified=0', before, after, '--', service], text=True)
@@ -57,8 +64,9 @@ else:
             focused = all(line[1:].startswith('mod_version=') for line in patch.splitlines()
                           if line[:1] in ('+', '-') and not line.startswith(('+++', '---')))
 with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+    output.write(f'behavior={str(behavior).lower()}\n')
     output.write(f'focused={str(focused).lower()}\n')
     output.write(f'panel={str(panel).lower()}\n')
     output.write(f'package_panel={str(package_panel).lower()}\n')
-print(json.dumps({'focusedUiSuite': focused, 'panelSuite': panel, 'packagePanel': package_panel, 'changedPaths': paths,
-                  'reason': 'Bounded UI/version/harness changes use focused evidence; other changes retain the full suite. Panel suite also proves all non-panel classes byte-identical to beta.2.'}, indent=2))
+print(json.dumps({'nativeBehaviorSuite': behavior, 'focusedUiSuite': focused, 'panelSuite': panel, 'packagePanel': package_panel, 'changedPaths': paths,
+                  'reason': 'Native behavior-only changes reuse exact beta.3 in the existing workflow. Bounded UI/version/harness changes use focused evidence; other changes retain the full suite. Panel suite also proves all non-panel classes byte-identical to beta.2.'}, indent=2))
