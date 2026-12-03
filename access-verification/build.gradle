@@ -1,0 +1,52 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+group = 'dev.anya.restartstudio.access'
+version = '1.0.0'
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+repositories { mavenCentral() }
+def candidate = file('../access-inputs/Server-Restart-Studio-1.21.1-neoforge-0.1.0-beta.3.jar')
+def role = providers.gradleProperty('accessRole').getOrElse('operator')
+layout.buildDirectory = file('../build/access-driver-' + role)
+sourceSets {
+    main { java.setSrcDirs([]); resources.setSrcDirs([]) }
+    access { java.srcDirs = ['../src/access/java']; resources.srcDirs = ['../src/access/resources'] }
+}
+dependencies { accessImplementation files(candidate) }
+neoForge {
+    version = '21.1.249'
+    addModdingDependenciesTo(sourceSets.access)
+    mods { restartstudio_access { sourceSet sourceSets.access } }
+    runs {
+        accessServer {
+            server()
+            programArgument '--nogui'
+            sourceSet = sourceSets.access
+            loadedMods = [mods.restartstudio_access]
+            gameDirectory = file('../run-access-server')
+            systemProperty 'restartstudio.access', 'true'
+            systemProperty 'restartstudio.accessExchange', file('../build/access-exchange').absolutePath
+            systemProperty 'restartstudio.expectedJar', candidate.absolutePath
+            systemProperty 'user.timezone', 'UTC'
+            jvmArgument '-Xmx2G'
+        }
+        accessClient {
+            client()
+            sourceSet = sourceSets.access
+            loadedMods = [mods.restartstudio_access]
+            gameDirectory = file('../run-access-' + role)
+            systemProperty 'restartstudio.accessRole', role
+            systemProperty 'restartstudio.access', 'true'
+            systemProperty 'restartstudio.accessExchange', file('../build/access-exchange').absolutePath
+            systemProperty 'restartstudio.expectedJar', candidate.absolutePath
+            systemProperty 'user.timezone', 'UTC'
+            programArguments.addAll '--username', (role == 'witness' ? 'StudioWitness' : 'StudioOperator'), '--width', '1280', '--height', '720'
+            jvmArgument '-Xmx2G'
+        }
+    }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 21 }
+tasks.matching { it.name in ['compileAccessJava', 'runAccessServer', 'runAccessClient'] }.configureEach {
+    doFirst { if (System.getenv('GITHUB_ACTIONS') != 'true') throw new GradleException('Hosted-only beta.3 native access verification.') }
+}

@@ -23,6 +23,9 @@ on:
       - 'src/behavior/**'
       - 'behavior-verification/**'
       - 'tools/behavior_*.py'
+      - 'src/access/**'
+      - 'access-verification/**'
+      - 'tools/access_*.py'
       - 'src/warning/**'
       - 'warning-verification/**'
       - 'tools/warning_*.py'
@@ -32,7 +35,7 @@ on:
       suite:
         description: Verification scope
         type: choice
-        options: [full, ui, panel, behavior, warning]
+        options: [full, ui, panel, behavior, warning, access]
         default: full
 permissions:
   contents: read
@@ -50,6 +53,7 @@ jobs:
       package_panel: ${{ steps.scope.outputs.package_panel }}
       behavior: ${{ steps.scope.outputs.behavior }}
       warning: ${{ steps.scope.outputs.warning }}
+      access: ${{ steps.scope.outputs.access }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,7 +62,7 @@ jobs:
         run: python3 tools/verification_scope.py
   verify:
     needs: scope
-    if: needs.scope.outputs.focused != 'true' && needs.scope.outputs.panel != 'true' && needs.scope.outputs.behavior != 'true' && needs.scope.outputs.warning != 'true'
+    if: needs.scope.outputs.focused != 'true' && needs.scope.outputs.panel != 'true' && needs.scope.outputs.behavior != 'true' && needs.scope.outputs.warning != 'true' && needs.scope.outputs.access != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -338,4 +342,58 @@ jobs:
         with:
           name: Server-Restart-Studio-beta3-warning-${{ github.sha }}
           path: build/warning-evidence/
+          if-no-files-found: warn
+  access:
+    needs: scope
+    if: needs.scope.outputs.access == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+          cache-read-only: true
+      - name: Retrieve exact packaged beta.3 without rebuilding
+        uses: actions/download-artifact@v4
+        with:
+          name: Server-Restart-Studio-panel-test-jar-7c72c4ad4ed4b8bd55db1a44663f3c8606c230e0
+          run-id: 46935547556
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: access-inputs/prior-artifact
+      - name: Verify frozen candidate and unchanged production source
+        run: python3 tools/access_inputs.py
+      - name: Reuse all passing exact-candidate originals without repeating tests
+        uses: actions/download-artifact@v4
+        with:
+          name: Server-Restart-Studio-beta3-warning-bebaf0a310a443496e64eff432264bce15bf7690
+          run-id: 47001925759
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: access-inputs/prior-warning-evidence
+      - name: Compile only the native access observer and client driver
+        run: gradle -p access-verification --no-daemon accessClasses
+      - name: Existing disposable rendered client dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth libgl1-mesa-dri libglx-mesa0
+      - name: Ordinary regular-player denial and operator entry on the same server
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+        run: python3 tools/access_run.py
+      - name: Consolidate original access captures and prior passing scopes
+        if: always()
+        run: python3 tools/access_evidence.py
+      - name: Original beta.3 native access evidence and reused originals
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Server-Restart-Studio-beta3-access-${{ github.sha }}
+          path: build/access-evidence/
           if-no-files-found: warn
