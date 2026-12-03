@@ -63,3 +63,30 @@ preview, offline/timezone/reload and boundary matrices are not rerun. There is n
 new scheduled-shutdown, mixed-client, full-pack or custom-emoji claim. Real
 PufferPanel/host integration is unavailable without an approved fixture. No TEST,
 live or PC changes, new publication, paid runner, deployment, merge or release.
+
+## Verified result — reuse this exact evidence
+
+Run [47001925759](https://github.com/WeepingAngeIs/zServer-Restart-Studio/actions/runs/47001925759)
+passed on test commit `bebaf0a310a443496e64eff432264bce15bf7690`, first attempt.
+Only the warning job ran; behavior, UI, panel and full verification were skipped.
+The three processes independently loaded the unchanged beta.3 digest above on
+Minecraft 1.21.1, NeoForge 21.1.249 and Java 21.0.13.1+2-LTS.
+
+- Server warning ledger: 235 ms after the configured 60-second threshold, with
+  displayed countdown `1m 0s`. The maximum observed server poll gap was 59 ms.
+- Regular recipient receipt: 246 ms after threshold; operator: 256 ms. Exactly
+  one ordinary announcement and one actual vanilla chat message per recipient,
+  with the original gold/yellow/white style and no preview.
+- Native cancellation: persisted 56,316 ms before the former stop deadline,
+  followed by 10.0466 seconds / 201 world ticks of unchanged cancelled state.
+- No scheduled stop or restart. Final operator `/stop` performed normal fixture
+  cleanup; all dimensions saved and all three game processes exited zero.
+
+Original consolidated [artifact 15670966347](https://github.com/WeepingAngeIs/zServer-Restart-Studio/actions/runs/47001925759/artifacts/15670966347):
+`Server-Restart-Studio-beta3-warning-bebaf0a310a443496e64eff432264bce15bf7690`,
+10,414,852 bytes, ZIP SHA-256
+`714f00369063311e1aa11b9324f358909574e60025d9c52830676e5331df5017`.
+It contains five new original captures and 34 reused captures retaining their
+actual scopes/runs. All 129 indexed files and 39 image hashes were verified after
+download; all 95 reused artifact files match the previously harvested originals.
+Real PufferPanel and full-pack parity remain outside this result.
