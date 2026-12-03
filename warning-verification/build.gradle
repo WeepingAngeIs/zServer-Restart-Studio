@@ -1,0 +1,52 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+group = 'dev.anya.restartstudio.warning'
+version = '1.0.0'
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+repositories { mavenCentral() }
+def candidate = file('../warning-inputs/Server-Restart-Studio-1.21.1-neoforge-0.1.0-beta.3.jar')
+def role = providers.gradleProperty('warningRole').getOrElse('operator')
+layout.buildDirectory = file('../build/warning-driver-' + role)
+sourceSets {
+    main { java.setSrcDirs([]); resources.setSrcDirs([]) }
+    warning { java.srcDirs = ['../src/warning/java']; resources.srcDirs = ['../src/warning/resources'] }
+}
+dependencies { warningImplementation files(candidate) }
+neoForge {
+    version = '21.1.249'
+    addModdingDependenciesTo(sourceSets.warning)
+    mods { restartstudio_warning { sourceSet sourceSets.warning } }
+    runs {
+        warningServer {
+            server()
+            programArgument '--nogui'
+            sourceSet = sourceSets.warning
+            loadedMods = [mods.restartstudio_warning]
+            gameDirectory = file('../run-warning-server')
+            systemProperty 'restartstudio.warning', 'true'
+            systemProperty 'restartstudio.warningExchange', file('../build/warning-exchange').absolutePath
+            systemProperty 'restartstudio.expectedJar', candidate.absolutePath
+            systemProperty 'user.timezone', 'UTC'
+            jvmArgument '-Xmx2G'
+        }
+        warningClient {
+            client()
+            sourceSet = sourceSets.warning
+            loadedMods = [mods.restartstudio_warning]
+            gameDirectory = file('../run-warning-' + role)
+            systemProperty 'restartstudio.warningRole', role
+            systemProperty 'restartstudio.warning', 'true'
+            systemProperty 'restartstudio.warningExchange', file('../build/warning-exchange').absolutePath
+            systemProperty 'restartstudio.expectedJar', candidate.absolutePath
+            systemProperty 'user.timezone', 'UTC'
+            programArguments.addAll '--username', (role == 'witness' ? 'StudioWitness' : 'StudioOperator'), '--width', '1280', '--height', '720'
+            jvmArgument '-Xmx2G'
+        }
+    }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 21 }
+tasks.matching { it.name in ['compileWarningJava', 'runWarningServer', 'runWarningClient'] }.configureEach {
+    doFirst { if (System.getenv('GITHUB_ACTIONS') != 'true') throw new GradleException('Hosted-only beta.3 scheduled warning verification.') }
+}

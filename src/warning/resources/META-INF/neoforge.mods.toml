@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+[[mods]]
+modId="restartstudio_warning"
+version="1.0.0"
+displayName="Disposable beta.3 scheduled warning observer"
+description='''One native normal-template warning to two real clients, then native cancellation before any stop. Read-only server observer; no replacement, reload or host supervision.'''
+[[dependencies.restartstudio_warning]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.249]"
+ordering="NONE"
+side="BOTH"
+[[dependencies.restartstudio_warning]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
+[[dependencies.restartstudio_warning]]
+modId="serverrestartstudio"
+type="required"
+versionRange="[0.1.0-beta.3]"
+ordering="AFTER"
+side="BOTH"
